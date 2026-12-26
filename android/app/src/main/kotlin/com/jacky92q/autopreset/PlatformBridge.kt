@@ -49,7 +49,10 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
         when (call.method) {
             "syncPresets" -> {
                 controller.sync(call.arguments as String)
-                controller.evaluate(monitor.snapshot(), immediate = true)
+                val snapshot = monitor.snapshot()
+                // 센서 값이 아직 없을 때 바로 판정하면 적용 중인 프리셋이 잠깐 풀리므로 유예를 둡니다.
+                val ready = snapshot.battery != null && (snapshot.lux != null || !monitor.hasLightSensor)
+                controller.evaluate(snapshot, immediate = ready)
                 result.success(null)
             }
             "setAutomationEnabled" -> setEnabled(call.arguments as Boolean, result)
