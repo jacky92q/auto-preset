@@ -40,13 +40,29 @@ class AutomationController private constructor(
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", false)
         set(value) {
-            prefs.edit().putBoolean("enabled", value).apply()
+            prefs.edit().putBoolean("enabled", value).putBoolean("paused", false).apply()
             if (!value) {
                 transition(null)
                 cancelAlarm()
                 ScreenFilter.get(context).clear()
             }
         }
+
+    /** 알림에서 끈 상태. 설정은 되돌리지 않고 그대로 둡니다. */
+    val paused: Boolean get() = prefs.getBoolean("paused", false)
+
+    /** 적용 상태와 원래 값은 남겨 두어, 다시 켠 뒤 조건을 벗어나면 정상적으로 복원합니다. */
+    fun pause() {
+        prefs.edit().putBoolean("enabled", false).putBoolean("paused", true).apply()
+        pendingSignature = null
+        cancelAlarm()
+    }
+
+    /** 켜진 프리셋들이 실제로 쓰는 조건. */
+    val neededConditions: Set<String>
+        get() = presets.filter { it.enabled }.flatMap { it.allConditions }.flatMap { c ->
+            listOfNotNull("light".takeIf { c.light != null }, "apps".takeIf { c.apps != null }) + c.states.keys
+        }.toSet()
 
     val activeId: String? get() = prefs.getString("activeId", null)
 

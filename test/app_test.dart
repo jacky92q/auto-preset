@@ -6,6 +6,7 @@ import 'package:auto_preset/platform/auto_preset_platform.dart';
 import 'package:auto_preset/state/providers.dart';
 import 'package:auto_preset/ui/recommended.dart';
 import 'package:auto_preset/ui/tuning.dart';
+import 'package:auto_preset/ui/widgets/status_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,6 +72,36 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('시작하기 전에'), findsOneWidget);
+  });
+
+  test('상태 타일은 줄마다 고르게 나눈다', () {
+    expect(tileRows(12, 3), [3, 3, 3, 3]);
+    expect(tileRows(11, 3), [3, 3, 3, 2]);
+    expect(tileRows(7, 3), [3, 2, 2]);
+    expect(tileRows(2, 3), [2]);
+  });
+
+  testWidgets('좁은 화면에서도 지원 조건을 모두 표시', (tester) async {
+    tester.view.physicalSize = const Size(320, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StatusCard(
+              status: const DeviceStatus(states: {'faceDown': 'on'}),
+              supported: conditionLabels.keys.toSet(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in conditionLabels.values) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
   });
 
   test('JSON 왕복', () {

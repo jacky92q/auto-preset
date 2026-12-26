@@ -11,7 +11,9 @@ class RestartReceiver : BroadcastReceiver() {
         val expected = intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         if (!expected) return
         CaptureSession(context).cancel()
-        if (AutomationController.get(context).enabled) AutomationService.start(context)
+        val controller = AutomationController.get(context)
+        if (controller.enabled) AutomationService.start(context)
+        if (controller.paused) AutomationService.showPaused(context)
     }
 }
 

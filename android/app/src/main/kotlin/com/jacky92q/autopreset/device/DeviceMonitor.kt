@@ -30,6 +30,9 @@ import java.util.Calendar
 class DeviceMonitor private constructor(private val context: Context) : SensorEventListener {
     fun interface Listener {
         fun onSnapshot(snapshot: Snapshot)
+
+        /** 지켜봐야 하는 조건 키. null 이면 전부(화면에 상태를 보여줄 때). */
+        fun needs(): Set<String>? = null
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -55,16 +58,61 @@ class DeviceMonitor private constructor(private val context: Context) : SensorEv
     private var lastQuery = 0L
     private var lastLuxDispatch = 0L
 
+    private var needed: Set<String>? = null
+    private var lightOn = false
+    private var motionOn = false
+    private var hingeOn = false
+
     private val tick = object : Runnable {
         override fun run() {
             dispatch()
-            handler.postDelayed(this, TICK_MS)
+            handler.postDelayed(this, interval())
         }
+    }
+
+    /** 화면이 꺼지면 느리게, 앱 감지가 필요 없으면 덜 자주 확인합니다. */
+    private fun interval(): Long = when {
+        !power.isInteractive -> 5_000L
+        needs("apps") -> 1_000L
+        else -> 2_000L
+    }
+
+    private fun needs(key: String): Boolean = needed?.contains(key) ?: true
+
+    /** 쓰는 조건이 있고 화면이 켜져 있을 때만 센서를 켭니다. 힌지는 접을 때 화면이 꺼지므로 예외입니다. */
+    private fun updateSensors() {
+        if (listeners.isEmpty()) return
+        val sets = listeners.map { it.needs() }
+        needed = if (sets.any { it == null }) null else sets.filterNotNull().flatten().toSet()
+        val screen = power.isInteractive
+        lightOn = toggle(Sensor.TYPE_LIGHT, lightOn, needs("light") && screen)
+        motionOn = toggle(Sensor.TYPE_ACCELEROMETER, motionOn, needs("faceDown") && screen)
+        if (foldable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            hingeOn = toggle(Sensor.TYPE_HINGE_ANGLE, hingeOn, needs("fold"))
+        }
+        // 더는 쓰지 않는 값은 버립니다(화면이 꺼진 동안에는 마지막 값을 유지).
+        if (!needs("light")) lux = null
+        if (!needs("faceDown")) faceDown = false
+    }
+
+    private fun toggle(type: Int, on: Boolean, wanted: Boolean): Boolean {
+        if (on == wanted) return on
+        val sensor = sensors.getDefaultSensor(type) ?: return false
+        if (wanted) return sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        sensors.unregisterListener(this, sensor)
+        return false
     }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_BATTERY_CHANGED) readBattery(intent)
+            when (intent.action) {
+                Intent.ACTION_BATTERY_CHANGED -> readBattery(intent)
+                // 주기를 화면 상태에 맞게 바로 바꿉니다.
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    handler.removeCallbacks(tick)
+                    handler.post(tick)
+                }
+            }
             dispatch()
         }
     }
@@ -72,26 +120,17 @@ class DeviceMonitor private constructor(private val context: Context) : SensorEv
     fun acquire(listener: Listener) {
         if (!listeners.add(listener)) return
         if (listeners.size == 1) start()
+        updateSensors()
         listener.onSnapshot(snapshot())
     }
 
     fun release(listener: Listener) {
-        if (listeners.remove(listener) && listeners.isEmpty()) stop()
+        if (!listeners.remove(listener)) return
+        if (listeners.isEmpty()) stop() else updateSensors()
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag") // 시스템 보호 브로드캐스트만 수신합니다.
     private fun start() {
-        sensors.getDefaultSensor(Sensor.TYPE_LIGHT)?.let {
-            sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
-        }
-        if (foldable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            sensors.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)?.let {
-                sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
-            }
-        }
-        sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
-            sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
-        }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_CONFIGURATION_CHANGED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
@@ -106,6 +145,9 @@ class DeviceMonitor private constructor(private val context: Context) : SensorEv
     private fun stop() {
         handler.removeCallbacks(tick)
         sensors.unregisterListener(this)
+        lightOn = false
+        motionOn = false
+        hingeOn = false
         runCatching { context.unregisterReceiver(receiver) }
         lux = null
         hingeAngle = null
@@ -153,6 +195,7 @@ class DeviceMonitor private constructor(private val context: Context) : SensorEv
 
     private fun dispatch() {
         if (listeners.isEmpty()) return
+        updateSensors()
         val s = snapshot()
         listeners.toList().forEach { it.onSnapshot(s) }
     }
@@ -231,8 +274,6 @@ class DeviceMonitor private constructor(private val context: Context) : SensorEv
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     companion object {
-        private const val TICK_MS = 1_000L
-
         @SuppressLint("StaticFieldLeak") // applicationContext 만 보관합니다.
         private var instance: DeviceMonitor? = null
 

@@ -16,6 +16,7 @@ import com.jacky92q.autopreset.R
 import com.jacky92q.autopreset.device.CaptureOverlay
 import com.jacky92q.autopreset.device.DeviceMonitor
 import com.jacky92q.autopreset.device.ScreenFilter
+import com.jacky92q.autopreset.engine.Snapshot
 
 class AutomationService : Service() {
     private lateinit var controller: AutomationController
@@ -24,12 +25,16 @@ class AutomationService : Service() {
     private lateinit var session: CaptureSession
     private lateinit var overlay: CaptureOverlay
 
-    private val listener = DeviceMonitor.Listener { snapshot ->
-        if (session.expired) session.cancel()
-        session.observe(snapshot)
-        controller.evaluate(snapshot)
-        refresh()
-        if (!controller.enabled && !session.active) stopSelf()
+    private val listener = object : DeviceMonitor.Listener {
+        override fun onSnapshot(snapshot: Snapshot) {
+            if (session.expired) session.cancel()
+            session.observe(snapshot)
+            controller.evaluate(snapshot)
+            refresh()
+            if (!controller.enabled && !session.active) stopSelf()
+        }
+
+        override fun needs(): Set<String>? = if (session.active) null else controller.neededConditions
     }
 
     /** 알림과 떠 있는 버튼을 현재 상태에 맞춥니다. */
@@ -57,13 +62,16 @@ class AutomationService : Service() {
                 start(this)
             },
         )
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "자동화 실행 상태", NotificationManager.IMPORTANCE_LOW),
-        )
+        createChannel(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_CANCEL) session.cancel()
+        when (intent?.action) {
+            ACTION_CANCEL -> session.cancel()
+            ACTION_PAUSE -> controller.pause()
+            ACTION_RESUME -> controller.enabled = true
+        }
+        if (controller.enabled) getSystemService(NotificationManager::class.java).cancel(PAUSED_ID)
         shownCapturing = session.active
         val notification = notification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -85,7 +93,8 @@ class AutomationService : Service() {
     override fun onDestroy() {
         running = false
         overlay.hide()
-        ScreenFilter.get(this).hide()
+        // 알림에서 껐을 때는 화면 상태를 그대로 둡니다.
+        if (controller.paused) showPaused(this) else ScreenFilter.get(this).hide()
         DeviceMonitor.get(this).release(listener)
         super.onDestroy()
     }
@@ -113,6 +122,11 @@ class AutomationService : Service() {
             )
             builder.addAction(Notification.Action.Builder(null, "저장", save).build())
             builder.addAction(Notification.Action.Builder(null, "취소", cancel).build())
+        } else {
+            val pause = PendingIntent.getService(
+                this, 3, Intent(this, AutomationService::class.java).setAction(ACTION_PAUSE), PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(Notification.Action.Builder(null, "끄기", pause).build())
         }
         return builder.build()
     }
@@ -120,6 +134,38 @@ class AutomationService : Service() {
     companion object {
         private const val CHANNEL = "automation"
         private const val ID = 1
+        private const val PAUSED_ID = 2
+        private const val ACTION_PAUSE = "com.jacky92q.autopreset.PAUSE"
+        private const val ACTION_RESUME = "com.jacky92q.autopreset.RESUME"
+
+        private fun createChannel(context: Context) {
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "자동화 실행 상태", NotificationManager.IMPORTANCE_LOW),
+            )
+        }
+
+        /** 서비스 없이 떠 있는 "꺼짐" 알림. 배터리를 쓰지 않습니다. */
+        fun showPaused(context: Context) {
+            createChannel(context)
+            val resume = PendingIntent.getForegroundService(
+                context, 4, Intent(context, AutomationService::class.java).setAction(ACTION_RESUME),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            val open = PendingIntent.getActivity(
+                context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            )
+            context.getSystemService(NotificationManager::class.java).notify(
+                PAUSED_ID,
+                Notification.Builder(context, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("AutoPreset 꺼짐")
+                    .setContentText("설정은 그대로 두고 자동화만 멈췄어요")
+                    .setOngoing(true)
+                    .setContentIntent(open)
+                    .addAction(Notification.Action.Builder(null, "켜기", resume).build())
+                    .build(),
+            )
+        }
         private const val ACTION_CANCEL = "com.jacky92q.autopreset.CANCEL_CAPTURE"
         const val EXTRA_SAVE_CAPTURE = "saveCapture"
 

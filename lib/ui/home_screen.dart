@@ -139,7 +139,11 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-            StatusCard(status: status, activeName: active?.name),
+            StatusCard(
+              status: status,
+              supported: capabilities.conditions,
+              activeName: active?.name,
+            ),
             const Padding(
               padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
               child: Text('추천 프리셋'),
