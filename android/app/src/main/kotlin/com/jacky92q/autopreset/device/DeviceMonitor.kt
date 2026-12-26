@@ -1,6 +1,7 @@
 package com.jacky92q.autopreset.device
 
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
@@ -29,6 +30,7 @@ class DeviceMonitor private constructor(private val context: Context) : SensorEv
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val usage = context.getSystemService(UsageStatsManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
+    private val keyguard = context.getSystemService(KeyguardManager::class.java)
     private val listeners = LinkedHashSet<Listener>()
 
     val hasLightSensor = sensors.getDefaultSensor(Sensor.TYPE_LIGHT) != null
@@ -95,7 +97,8 @@ class DeviceMonitor private constructor(private val context: Context) : SensorEv
 
     /** 사용 정보 접근 권한이 없으면 이벤트가 비어 있어 null 이 유지됩니다. */
     private fun foregroundApp(): String? {
-        if (!power.isInteractive) return null
+        // 잠금 화면 뒤의 앱은 보이지 않으므로, 잠금을 푼 뒤에 적용(과 알림)되게 합니다.
+        if (!power.isInteractive || keyguard.isKeyguardLocked) return null
         val now = System.currentTimeMillis()
         val from = if (lastApp == null) now - 12 * 60 * 60 * 1000L else lastQuery - 5_000L
         runCatching {
@@ -142,7 +145,7 @@ class DeviceMonitor private constructor(private val context: Context) : SensorEv
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     companion object {
-        private const val TICK_MS = 1_500L
+        private const val TICK_MS = 1_000L
 
         @SuppressLint("StaticFieldLeak") // applicationContext 만 보관합니다.
         private var instance: DeviceMonitor? = null

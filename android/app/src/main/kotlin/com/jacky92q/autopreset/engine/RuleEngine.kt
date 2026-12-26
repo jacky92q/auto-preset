@@ -49,6 +49,13 @@ object RuleEngine {
         }
     }
 
+    /**
+     * 전환 전에 결과가 유지돼야 하는 시간. 조도는 값이 흔들리므로 길게,
+     * 앱 전환처럼 분명한 변화는 잠깐 스쳐 가는 화면만 거를 만큼 짧게 둡니다.
+     */
+    fun debounceMillis(current: Preset?, next: Preset?): Long =
+        if (current?.light != null || next?.light != null) 2_000L else 700L
+
     /** 다음 시간 조건 경계까지 남은 분(1..1440). 시간 조건이 없으면 null. */
     fun minutesToNextBoundary(presets: List<Preset>, now: Int): Int? =
         presets

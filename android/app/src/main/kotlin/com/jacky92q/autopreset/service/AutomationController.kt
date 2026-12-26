@@ -64,7 +64,7 @@ class AutomationController private constructor(
         CaptureSession(context, executor).begin(draft)
     }
 
-    /** [immediate] 가 false 면 2초간 같은 결과가 유지될 때만 전환합니다. */
+    /** [immediate] 가 false 면 잠시 동안 같은 결과가 유지될 때만 전환합니다. */
     fun evaluate(snapshot: Snapshot, immediate: Boolean = false) {
         // 직접 맞추는 동안에는 자동 적용을 멈춥니다.
         if (!enabled || CaptureSession(context).active) return
@@ -76,7 +76,8 @@ class AutomationController private constructor(
                 pendingSignature = signature
                 pendingSince = now
             }
-            if (immediate || now - pendingSince >= DEBOUNCE_MS) transition(winner)
+            val debounce = RuleEngine.debounceMillis(presets.firstOrNull { it.id == activeId }, winner)
+            if (immediate || now - pendingSince >= debounce) transition(winner)
         } else {
             pendingSignature = null
             // 권한을 나중에 허용한 경우를 위해 실패한 항목만 다시 시도합니다.
@@ -156,8 +157,6 @@ class AutomationController private constructor(
     }
 
     companion object {
-        private const val DEBOUNCE_MS = 2_000L
-
         private fun parse(json: String) = runCatching { Preset.listFromJson(json) }.getOrDefault(emptyList())
 
         @SuppressLint("StaticFieldLeak")

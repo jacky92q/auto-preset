@@ -64,6 +64,14 @@ class RuleEngineTest {
     }
 
     @Test
+    fun onlyLightPresetsWaitLonger() {
+        val dark = preset("dark", light = LightCondition(null, 50.0))
+        val night = preset("night", time = TimeCondition(0, 60, emptySet()))
+        assertEquals(700L, RuleEngine.debounceMillis(null, night))
+        assertEquals(2_000L, RuleEngine.debounceMillis(dark, null))
+    }
+
+    @Test
     fun toastMessageReflectsFailures() {
         assertEquals("‘A’ 프리셋을 적용했어요", ToastMessage.of("A", 2, 0))
         assertEquals("‘A’ 적용 · 일부 설정은 제외됐어요", ToastMessage.of("A", 2, 1))
