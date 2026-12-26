@@ -25,7 +25,6 @@ class PermissionGuide extends ConsumerWidget {
     final keys = permissionInfo.keys.toList();
     final done = keys.where((k) => granted[k] == true).length;
     final next = keys.where((k) => granted[k] != true).firstOrNull;
-    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('시작하기 전에')),
       body: ListView(
