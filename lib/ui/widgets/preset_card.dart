@@ -50,6 +50,7 @@ class PresetCard extends StatefulWidget {
     required this.onToggle,
     required this.onEdit,
     required this.onTune,
+    required this.onCopy,
   });
 
   final Preset preset;
@@ -58,6 +59,7 @@ class PresetCard extends StatefulWidget {
   final ValueChanged<bool> onToggle;
   final VoidCallback onEdit;
   final VoidCallback onTune;
+  final VoidCallback onCopy;
 
   @override
   State<PresetCard> createState() => _PresetCardState();
@@ -135,6 +137,8 @@ class _PresetCardState extends State<PresetCard> {
                     Text('설정', style: theme.textTheme.labelLarge),
                     for (final e in preset.actions.entries)
                       Text(describeAction(e.key, e.value)),
+                    if (preset.branches.isNotEmpty)
+                      Text('조건 분기 ${preset.branches.length}개'),
                     Wrap(
                       alignment: WrapAlignment.end,
                       children: [
@@ -142,6 +146,10 @@ class _PresetCardState extends State<PresetCard> {
                           onPressed: widget.onTune,
                           icon: const Icon(Icons.auto_awesome, size: 18),
                           label: const Text('실제로 맞추기'),
+                        ),
+                        TextButton(
+                          onPressed: widget.onCopy,
+                          child: const Text('복사'),
                         ),
                         TextButton(
                           onPressed: widget.onEdit,

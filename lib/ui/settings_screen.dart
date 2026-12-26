@@ -34,6 +34,14 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => ref.read(platformProvider).openPermission(e.key),
               ),
             ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.auto_awesome),
+              title: const Text('적용 알림 미리보기'),
+              subtitle: const Text('토스트가 보이는지 확인합니다.'),
+              onTap: () => ref.read(platformProvider).testToast(),
+            ),
+          ),
           const SizedBox(height: 16),
           SegmentedButton<ThemeMode>(
             segments: const [

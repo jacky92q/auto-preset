@@ -1,6 +1,5 @@
 package com.jacky92q.autopreset.device
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
@@ -15,7 +14,6 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -28,7 +26,7 @@ import android.widget.Toast
  */
 class PresetToast(private val context: Context) {
     private val handler = Handler(Looper.getMainLooper())
-    private val windows = context.getSystemService(WindowManager::class.java)
+    private var windows: WindowManager? = null
     private var current: View? = null
 
     fun show(message: String, success: Boolean) {
@@ -39,9 +37,14 @@ class PresetToast(private val context: Context) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+    /**
+     * 등장 효과는 시스템의 창 애니메이션을 씁니다. 뷰를 투명하게 시작해 앱 애니메이터로 띄우면,
+     * 앱 화면이 없는 상태에서 애니메이터가 멈춰 창만 붙고 아무것도 안 보일 수 있습니다.
+     */
     private fun showOverlay(message: String, success: Boolean): Boolean = runCatching {
-        val view = build(message, success)
+        val ui = context.overlayContext()
+        val manager = ui.getSystemService(WindowManager::class.java)
+        val view = build(ui, message, success)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -51,24 +54,18 @@ class PresetToast(private val context: Context) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(24)
+            y = dp(32)
+            windowAnimations = android.R.style.Animation_Toast
         }
-        view.setOnClickListener { dismiss(view) }
-        windows.addView(view, params)
+        view.setOnClickListener { remove() }
+        manager.addView(view, params)
+        windows = manager
         current = view
-
-        val pill = view.getChildAt(0)
-        pill.alpha = 0f
-        pill.translationY = -dp(20).toFloat()
-        pill.scaleX = 0.9f
-        pill.scaleY = 0.9f
-        pill.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-            .setDuration(320).setInterpolator(OvershootInterpolator(1.2f)).start()
-        handler.postDelayed({ dismiss(view) }, VISIBLE_MS)
+        handler.postDelayed({ remove() }, VISIBLE_MS)
     }.onFailure { Log.w("AutoPreset", "overlay toast failed", it) }.isSuccess
 
     /** 흑백 테마: 다크 모드에서는 흰 알약, 라이트 모드에서는 검은 알약. */
-    private fun build(message: String, success: Boolean): LinearLayout {
+    private fun build(context: Context, message: String, success: Boolean): LinearLayout {
         val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val dark = night == Configuration.UI_MODE_NIGHT_YES
         val background = if (dark) Color.WHITE else Color.BLACK
@@ -77,11 +74,8 @@ class PresetToast(private val context: Context) {
         val icon: View = if (success) {
             View(context).apply {
                 this.background = SparkleDrawable()
-                scaleX = 0f
-                scaleY = 0f
-                rotation = -90f
-                animate().scaleX(1f).scaleY(1f).rotation(0f).setStartDelay(120).setDuration(450)
-                    .setInterpolator(OvershootInterpolator(2f)).start()
+                animate().rotationBy(360f).setStartDelay(150).setDuration(600)
+                    .setInterpolator(OvershootInterpolator(1.5f)).start()
             }
         } else {
             TextView(context).apply {
@@ -124,17 +118,9 @@ class PresetToast(private val context: Context) {
         }
     }
 
-    private fun dismiss(view: LinearLayout) {
-        if (current !== view) return
-        view.getChildAt(0).animate().alpha(0f).translationY(-dp(16).toFloat())
-            .setDuration(220).setInterpolator(DecelerateInterpolator())
-            .withEndAction { if (current === view) remove() }
-            .start()
-    }
-
     private fun remove() {
         handler.removeCallbacksAndMessages(null)
-        current?.let { runCatching { windows.removeViewImmediate(it) } }
+        current?.let { runCatching { windows?.removeView(it) } }
         current = null
     }
 

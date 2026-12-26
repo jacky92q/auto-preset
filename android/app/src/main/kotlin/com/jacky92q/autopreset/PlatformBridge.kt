@@ -15,7 +15,9 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import com.jacky92q.autopreset.device.Capabilities
 import com.jacky92q.autopreset.device.DeviceMonitor
+import com.jacky92q.autopreset.device.PresetToast
 import com.jacky92q.autopreset.engine.Snapshot
 import com.jacky92q.autopreset.service.AutomationController
 import com.jacky92q.autopreset.service.AutomationService
@@ -64,6 +66,13 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
                 result.success(null)
             }
             "takeCaptureResult" -> result.success(takeResult())
+            "getCapabilities" -> result.success(
+                mapOf("conditions" to Capabilities.conditions(activity), "actions" to Capabilities.actions(activity)),
+            )
+            "testToast" -> {
+                PresetToast(activity.applicationContext).show("토스트가 이렇게 표시돼요", true)
+                result.success(null)
+            }
             "getPermissions" -> result.success(permissions())
             "openPermission" -> {
                 openPermission(call.arguments as String)
@@ -157,6 +166,7 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
                 "failedActions" to controller.failedKeys,
                 "capturing" to session.active,
                 "captureReady" to session.hasResult,
+                "states" to s.states,
             ),
         )
     }

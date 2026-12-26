@@ -1,9 +1,11 @@
 package com.jacky92q.autopreset.service
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import com.jacky92q.autopreset.device.ActionExecutor
+import com.jacky92q.autopreset.device.Capabilities
 import com.jacky92q.autopreset.device.SettingsApplier
 import com.jacky92q.autopreset.engine.ActionGroups
 import com.jacky92q.autopreset.engine.CaptureDiff
@@ -61,6 +63,7 @@ class CaptureSession(private val context: Context, private val executor: ActionE
             .put("values", end)
             .put("changed", JSONArray(CaptureDiff.changed(start.toStrings(), end.toStrings())))
         prefs.getString("app", null)?.let { result.put("app", it) }
+        snapshot.states["fold"]?.let { result.put("fold", it) }
         if (prefs.contains("lux")) result.put("lux", prefs.getFloat("lux", 0f).toDouble())
         restore()
         prefs.edit().clear().putString("result", result.toString()).apply()
@@ -99,7 +102,15 @@ class CaptureSession(private val context: Context, private val executor: ActionE
             }
         }
         executor.capture("media")?.let { result.put("mediaVolume", percent(AudioManager.STREAM_MUSIC, it.getInt("raw"))) }
-        executor.capture("autoRotate")?.let { result.put("autoRotate", it.getBoolean("on")) }
+        listOf("autoRotate", "touchSound", "haptics").forEach { key ->
+            executor.capture(key)?.let { result.put(key, it.getBoolean("on")) }
+        }
+        executor.capture("fontScale")?.let { result.put("fontScale", it.getInt("percent")) }
+        executor.capture("alarm")?.let { result.put("alarmVolume", percent(AudioManager.STREAM_ALARM, it.getInt("raw"))) }
+        executor.capture("dnd")?.let {
+            result.put("dnd", it.getInt("filter") > NotificationManager.INTERRUPTION_FILTER_ALL)
+        }
+        if (!Capabilities.hasVibrator(context)) result.remove("haptics")
         return result
     }
 
@@ -114,7 +125,10 @@ class CaptureSession(private val context: Context, private val executor: ActionE
     }
 
     private companion object {
-        val KEYS = listOf("brightness", "timeout", ActionGroups.SOUND, "media", "autoRotate")
+        val KEYS = listOf(
+            "brightness", "timeout", ActionGroups.SOUND, "media", "alarm", "autoRotate",
+            "touchSound", "haptics", "fontScale", "dnd", "filter", "dim",
+        )
         const val TIMEOUT_MS = 30 * 60 * 1000L
     }
 }

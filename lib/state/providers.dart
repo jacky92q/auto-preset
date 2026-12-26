@@ -23,6 +23,10 @@ final permissionsProvider = FutureProvider<Map<String, bool>>(
   (ref) => ref.watch(platformProvider).permissions(),
 );
 
+final capabilitiesProvider = FutureProvider<Capabilities>(
+  (ref) => ref.watch(platformProvider).capabilities(),
+);
+
 final installedAppsProvider = FutureProvider.autoDispose<List<InstalledApp>>(
   (ref) => ref.watch(platformProvider).installedApps(),
 );
@@ -75,6 +79,20 @@ class PresetsNotifier extends Notifier<List<Preset>> {
   Future<void> toggle(String id, bool enabled) => _commit([
     for (final p in state) p.id == id ? p.copyWith(enabled: enabled) : p,
   ]);
+
+  /// 바로 아래에 꺼진 상태의 복사본을 만듭니다.
+  Future<Preset> duplicate(String id) async {
+    final index = state.indexWhere((p) => p.id == id);
+    final source = state[index];
+    final copy = Preset.fromJson({
+      ...jsonDecode(jsonEncode(source.toJson())) as Map<String, dynamic>,
+      'id': DateTime.now().microsecondsSinceEpoch.toString(),
+      'name': '${source.name} 복사본',
+      'enabled': false,
+    });
+    await _commit([...state]..insert(index + 1, copy));
+    return copy;
+  }
 
   Future<void> reorder(int oldIndex, int newIndex) {
     final list = [...state];

@@ -4,9 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/preset.dart';
 import '../state/providers.dart';
+import 'branch_screen.dart';
 import 'tuning.dart';
 import 'widgets/preset_card.dart';
-import 'widgets/sheets.dart';
+import 'widgets/rule_lists.dart';
 
 class EditorScreen extends ConsumerStatefulWidget {
   const EditorScreen({super.key, this.preset, this.draft});
@@ -44,43 +45,58 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   bool get _valid =>
       _name.text.trim().isNotEmpty &&
       _draft.conditions.isNotEmpty &&
-      _draft.actions.isNotEmpty;
+      (_draft.actions.isNotEmpty || _draft.branches.isNotEmpty);
 
-  Future<void> _editCondition(String? kind) async {
-    final key =
-        kind ??
-        await pickKind(context, '조건 추가', {
-          for (final e in conditionLabels.entries)
-            if (!_draft.conditions.containsKey(e.key)) e.key: e.value,
-        });
-    if (key == null || !mounted) return;
-    final current = _draft.conditions[key] as Map?;
-    final value = await editCondition(
+  void _setBranches(List<Map<String, dynamic>> branches) =>
+      setState(() => _draft = _draft.copyWith(branches: branches));
+
+  Future<void> _editBranch(int? index) async {
+    final result = await Navigator.push<Map<String, dynamic>>(
       context,
-      key,
-      current == null ? null : Map<String, dynamic>.from(current),
+      MaterialPageRoute(
+        builder: (_) => BranchScreen(
+          branch: index == null ? null : _draft.branches[index],
+        ),
+      ),
     );
-    if (value == null || !mounted) return;
+    if (result == null || !mounted) return;
+    final list = [..._draft.branches];
+    index == null ? list.add(result) : list[index] = result;
+    _setBranches(list);
+  }
+
+  /// 조도에 따른 밝기 3단계: 30 lux 이하 / 300 lux 이하 / 그 밖(기본 설정).
+  void _addLightSteps() {
+    Map<String, dynamic> step(int lux, int level) => {
+      'conditions': {
+        'light': {'max': lux},
+      },
+      'actions': {
+        'brightness': {'auto': false, 'level': level},
+      },
+    };
     setState(
       () => _draft = _draft.copyWith(
-        conditions: {..._draft.conditions, key: value},
+        actions: {
+          'brightness': {'auto': false, 'level': 70},
+          ..._draft.actions,
+        },
+        branches: [..._draft.branches, step(30, 15), step(300, 40)],
       ),
     );
   }
 
-  Future<void> _editAction(String? kind) async {
-    final key =
-        kind ??
-        await pickKind(context, '변경할 설정 추가', {
-          for (final e in actionLabels.entries)
-            if (!_draft.actions.containsKey(e.key)) e.key: e.value,
-        });
-    if (key == null || !mounted) return;
-    final value = await editAction(context, key, _draft.actions[key]);
-    if (value == null || !mounted) return;
-    setState(
-      () => _draft = _draft.copyWith(actions: {..._draft.actions, key: value}),
+  String _describeBranch(Map<String, dynamic> branch) {
+    final conditions = (branch['conditions'] as Map).entries.map(
+      (e) => describeCondition(
+        e.key as String,
+        Map<String, dynamic>.from(e.value as Map),
+      ),
     );
+    final actions = (branch['actions'] as Map).entries.map(
+      (e) => describeAction(e.key as String, e.value),
+    );
+    return '${conditions.join(' · ')}\n→ ${actions.join(', ')}';
   }
 
   Future<void> _tune() async {
@@ -129,6 +145,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         .watch(presetsProvider)
         .where((p) => p.id != _draft.id)
         .length;
+    final hasLight =
+        ref.watch(capabilitiesProvider).value?.conditions.contains('light') ??
+        true;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.preset == null ? '새 프리셋' : '프리셋 편집'),
@@ -192,46 +211,21 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           _Step(
             title: '2. 조건 (모두 만족할 때)',
             children: [
-              for (final e in _draft.conditions.entries)
-                _Item(
-                  text: describeCondition(
-                    e.key,
-                    Map<String, dynamic>.from(e.value as Map),
-                  ),
-                  onTap: () => _editCondition(e.key),
-                  onRemove: () => setState(
-                    () => _draft = _draft.copyWith(
-                      conditions: {..._draft.conditions}..remove(e.key),
-                    ),
-                  ),
-                ),
-              if (_draft.conditions.length < conditionLabels.length)
-                OutlinedButton.icon(
-                  onPressed: () => _editCondition(null),
-                  icon: const Icon(Icons.add),
-                  label: const Text('조건 추가'),
-                ),
+              ConditionList(
+                conditions: _draft.conditions,
+                onChanged: (v) =>
+                    setState(() => _draft = _draft.copyWith(conditions: v)),
+              ),
             ],
           ),
           _Step(
             title: '3. 변경할 설정',
             children: [
-              for (final e in _draft.actions.entries)
-                _Item(
-                  text: describeAction(e.key, e.value),
-                  onTap: () => _editAction(e.key),
-                  onRemove: () => setState(
-                    () => _draft = _draft.copyWith(
-                      actions: {..._draft.actions}..remove(e.key),
-                    ),
-                  ),
-                ),
-              if (_draft.actions.length < actionLabels.length)
-                OutlinedButton.icon(
-                  onPressed: () => _editAction(null),
-                  icon: const Icon(Icons.add),
-                  label: const Text('설정 추가'),
-                ),
+              ActionList(
+                actions: _draft.actions,
+                onChanged: (v) =>
+                    setState(() => _draft = _draft.copyWith(actions: v)),
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('조건을 벗어나면 이전 값으로 복원'),
@@ -239,6 +233,49 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 onChanged: (v) =>
                     setState(() => _draft = _draft.copyWith(restore: v)),
               ),
+            ],
+          ),
+          _Step(
+            title: '4. 조건 분기 (선택)',
+            children: [
+              const Text('위에서부터 처음 맞는 분기 하나를 적용하고, 없으면 3번 설정을 씁니다.'),
+              for (final (i, branch) in _draft.branches.indexed)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(_describeBranch(branch)),
+                  onTap: () => _editBranch(i),
+                  trailing: Wrap(
+                    children: [
+                      if (i > 0)
+                        IconButton(
+                          tooltip: '위로',
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                          onPressed: () {
+                            final list = [..._draft.branches];
+                            list.insert(i - 1, list.removeAt(i));
+                            _setBranches(list);
+                          },
+                        ),
+                      IconButton(
+                        tooltip: '제거',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => _setBranches(
+                          [..._draft.branches]..removeAt(i),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: () => _editBranch(null),
+                icon: const Icon(Icons.call_split),
+                label: const Text('분기 추가'),
+              ),
+              if (hasLight && _draft.branches.isEmpty)
+                TextButton(
+                  onPressed: _addLightSteps,
+                  child: const Text('조도별 밝기 3단계 자동 추가'),
+                ),
             ],
           ),
         ],
@@ -279,30 +316,6 @@ class _Step extends StatelessWidget {
           ],
         ),
       ),
-    ),
-  );
-}
-
-class _Item extends StatelessWidget {
-  const _Item({
-    required this.text,
-    required this.onTap,
-    required this.onRemove,
-  });
-
-  final String text;
-  final VoidCallback onTap;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(text),
-    onTap: onTap,
-    trailing: IconButton(
-      tooltip: '제거',
-      onPressed: onRemove,
-      icon: const Icon(Icons.close),
     ),
   );
 }

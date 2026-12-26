@@ -1,6 +1,7 @@
 package com.jacky92q.autopreset
 
 import com.jacky92q.autopreset.engine.CaptureDiff
+import com.jacky92q.autopreset.engine.Conditions
 import com.jacky92q.autopreset.engine.LightCondition
 import com.jacky92q.autopreset.engine.Preset
 import com.jacky92q.autopreset.engine.RestorePlan
@@ -16,7 +17,7 @@ import org.junit.Test
 
 class RuleEngineTest {
     private fun preset(id: String, priority: Int = 0, light: LightCondition? = null, time: TimeCondition? = null) =
-        Preset(id, id, enabled = true, priority = priority, restore = true, light = light, time = time)
+        Preset(id, id, enabled = true, priority = priority, restore = true, conditions = Conditions(light = light, time = time))
 
     @Test
     fun highestPriorityWins() {
@@ -69,6 +70,28 @@ class RuleEngineTest {
         val night = preset("night", time = TimeCondition(0, 60, emptySet()))
         assertEquals(700L, RuleEngine.debounceMillis(null, night))
         assertEquals(2_000L, RuleEngine.debounceMillis(dark, null))
+    }
+
+    @Test
+    fun firstMatchingBranchOverridesBaseActions() {
+        val json = """[{"id":"a","conditions":{"apps":{"packages":["yt"]}},
+            "actions":{"timeoutSec":60,"mediaVolume":50},
+            "branches":[{"conditions":{"light":{"max":30}},"actions":{"mediaVolume":20}},
+                        {"conditions":{"fold":{"values":["open"]}},"actions":{"mediaVolume":80}}]}]"""
+        val p = Preset.listFromJson(json).single()
+        val dark = Snapshot(lux = 10f, foregroundApp = "yt", states = mapOf("fold" to "open"))
+        assertEquals(0, RuleEngine.branchOf(p, dark, -1))
+        assertEquals(1, RuleEngine.branchOf(p, dark.copy(lux = 500f), -1))
+        assertEquals(-1, RuleEngine.branchOf(p, Snapshot(lux = 500f), -1))
+        assertEquals(20, p.actionsFor(0).getInt("mediaVolume"))
+        assertEquals(60, p.actionsFor(0).getInt("timeoutSec"))
+        assertEquals(50, p.actionsFor(-1).getInt("mediaVolume"))
+    }
+
+    @Test
+    fun unknownConditionNeverMatches() {
+        val p = Preset.listFromJson("""[{"id":"a","conditions":{"future":{}}}]""").single()
+        assertFalse(RuleEngine.matches(p, Snapshot()))
     }
 
     @Test

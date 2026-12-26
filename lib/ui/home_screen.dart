@@ -57,6 +57,8 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final presets = ref.watch(presetsProvider);
+    final capabilities =
+        ref.watch(capabilitiesProvider).value ?? Capabilities.fallback();
     final status =
         ref.watch(statusProvider).value ?? const DeviceStatus();
     final permissions = ref.watch(permissionsProvider).value ?? const {};
@@ -146,7 +148,9 @@ class HomeScreen extends ConsumerWidget {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (final t in recommendedPresets)
+                  for (final t in recommendedPresets.where(
+                    (t) => t.supportedBy(capabilities),
+                  ))
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ActionChip(
@@ -179,6 +183,12 @@ class HomeScreen extends ConsumerWidget {
                 ref.read(presetsProvider.notifier).toggle(p.id, v),
             onEdit: () => _edit(context, preset: p),
             onTune: () => startTuning(context, ref, p, isNew: false),
+            onCopy: () async {
+              final copy = await ref
+                  .read(presetsProvider.notifier)
+                  .duplicate(p.id);
+              if (context.mounted) _edit(context, preset: copy);
+            },
           );
         },
       ),

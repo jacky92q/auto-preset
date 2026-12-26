@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/options.dart';
 import '../../models/preset.dart';
 import '../../platform/auto_preset_platform.dart';
 import '../../state/providers.dart';
@@ -104,29 +105,46 @@ Future<Map<String, dynamic>?> editCondition(
 ) {
   switch (kind) {
     case 'light':
-      // below: true 면 "이하", false 면 "이상"
       return editValue<Map<String, dynamic>>(
         context,
         title: '조도 조건',
         initial: current ?? {'max': 50},
         builder: (v, update) {
-          final below = v['max'] != null;
-          final lux = (v[below ? 'max' : 'min'] as num).toDouble();
+          final min = (v['min'] as num?)?.toDouble();
+          final max = (v['max'] as num?)?.toDouble();
+          final mode = min != null && max != null
+              ? 'range'
+              : max != null
+              ? 'below'
+              : 'above';
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _choice(
-                {true: '어두울 때 (이하)', false: '밝을 때 (이상)'},
-                below,
-                (b) => update(b ? {'max': 50} : {'min': 500}),
+                {'below': '이하', 'above': '이상', 'range': '범위'},
+                mode,
+                (m) => update(switch (m) {
+                  'below' => {'max': 50},
+                  'above' => {'min': 500},
+                  _ => {'min': 30, 'max': 300},
+                }),
               ),
               const SizedBox(height: 12),
-              _slider(
-                '${lux.round()} lux',
-                lux,
-                2000,
-                (x) => update({below ? 'max' : 'min': x.round()}),
-              ),
+              if (mode == 'range') ...[
+                Text('${min!.round()} ~ ${max!.round()} lux'),
+                RangeSlider(
+                  values: RangeValues(min.clamp(0, 2000), max.clamp(0, 2000)),
+                  max: 2000,
+                  onChanged: (r) =>
+                      update({'min': r.start.round(), 'max': r.end.round()}),
+                ),
+              ] else
+                _slider(
+                  '${(max ?? min)!.round()} lux',
+                  (max ?? min)!,
+                  2000,
+                  (x) => update({mode == 'below' ? 'max' : 'min': x.round()}),
+                ),
             ],
           );
         },
@@ -243,7 +261,32 @@ Future<Map<String, dynamic>?> editCondition(
         builder: (_) => _AppPicker(current: current),
       );
     default:
-      return Future.value(null);
+      final option = stateConditions[kind];
+      if (option == null) return Future.value(null);
+      return editValue<Map<String, dynamic>>(
+        context,
+        title: option.$1,
+        initial: current ?? {'values': <String>[]},
+        isValid: (v) => (v['values'] as List).isNotEmpty,
+        builder: (v, update) {
+          final values = (v['values'] as List).cast<String>();
+          return Wrap(
+            spacing: 8,
+            children: [
+              for (final o in option.$2.entries)
+                FilterChip(
+                  label: Text(o.value),
+                  selected: values.contains(o.key),
+                  onSelected: (on) => update({
+                    'values': on
+                        ? [...values, o.key]
+                        : values.where((x) => x != o.key).toList(),
+                  }),
+                ),
+            ],
+          );
+        },
+      );
   }
 }
 
@@ -305,8 +348,19 @@ Future<Object?> editAction(BuildContext context, String kind, Object? current) {
           update,
         ),
       );
-    case 'autoRotate':
+    case 'autoRotate' || 'touchSound' || 'haptics' || 'dnd':
       return onOff(current as bool? ?? true);
+    case 'fontScale':
+      return editValue<int>(
+        context,
+        title: '글자 크기',
+        initial: current as int? ?? 100,
+        builder: (v, update) => _choice(
+          {85: '작게', 100: '기본', 115: '크게', 130: '아주 크게'},
+          v,
+          update,
+        ),
+      );
     default:
       return editValue<int>(
         context,

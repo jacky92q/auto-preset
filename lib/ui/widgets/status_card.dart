@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/options.dart';
 import '../../platform/auto_preset_platform.dart';
 
 /// 실시간 기기 상태 카드.
@@ -48,6 +49,12 @@ class StatusCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             _Line('앱', status.foregroundLabel ?? '감지 안 됨'),
+            for (final key in ['fold', 'audio'])
+              if (status.states[key] case final value?)
+                _Line(
+                  stateConditions[key]!.$1,
+                  stateConditions[key]!.$2[value] ?? value,
+                ),
             _Line('적용 중', activeName ?? '없음'),
           ],
         ),

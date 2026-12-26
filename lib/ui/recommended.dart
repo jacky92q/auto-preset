@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/preset.dart';
+import '../platform/auto_preset_platform.dart';
 import 'tuning.dart';
 
 class RecommendedPreset {
@@ -10,6 +11,10 @@ class RecommendedPreset {
   final IconData icon;
   final Map<String, dynamic> conditions;
   final Map<String, dynamic> actions;
+
+  bool supportedBy(Capabilities c) =>
+      conditions.keys.every(c.conditions.contains) &&
+      actions.keys.every(c.actions.contains);
 
   Preset create() => Preset(
     id: newPresetId(),
@@ -88,5 +93,56 @@ const recommendedPresets = [
       'battery': {'charging': true},
     },
     {'timeoutSec': 600},
+  ),
+  RecommendedPreset(
+    '눈 편한 밤',
+    Icons.visibility_outlined,
+    {
+      'time': {'start': 1260, 'end': 360, 'days': _everyDay},
+    },
+    {'blueFilter': 45, 'extraDim': 15},
+  ),
+  RecommendedPreset(
+    '이어폰 연결',
+    Icons.headphones_outlined,
+    {
+      'audio': {
+        'values': ['wired', 'bluetooth'],
+      },
+    },
+    {'mediaVolume': 40},
+  ),
+  RecommendedPreset(
+    '가로 영상',
+    Icons.stay_current_landscape_outlined,
+    {
+      'orientation': {
+        'values': ['landscape'],
+      },
+      'mediaPlaying': {
+        'values': ['on'],
+      },
+    },
+    {'timeoutSec': 600, 'dnd': true},
+  ),
+  RecommendedPreset(
+    '뒤집으면 조용히',
+    Icons.do_not_disturb_on_outlined,
+    {
+      'faceDown': {
+        'values': ['on'],
+      },
+    },
+    {'dnd': true},
+  ),
+  RecommendedPreset(
+    '펼쳐서 보기',
+    Icons.unfold_more,
+    {
+      'fold': {
+        'values': ['open'],
+      },
+    },
+    {'timeoutSec': 300, 'autoRotate': true},
   ),
 ];

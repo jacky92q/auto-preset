@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.SystemClock
 import com.jacky92q.autopreset.device.ActionExecutor
 import com.jacky92q.autopreset.device.PresetToast
+import com.jacky92q.autopreset.device.ScreenFilter
 import com.jacky92q.autopreset.device.SettingsApplier
 import com.jacky92q.autopreset.engine.ActionGroups
 import com.jacky92q.autopreset.engine.Preset
@@ -43,6 +44,7 @@ class AutomationController private constructor(
             if (!value) {
                 transition(null)
                 cancelAlarm()
+                ScreenFilter.get(context).clear()
             }
         }
 
@@ -69,7 +71,9 @@ class AutomationController private constructor(
         // 직접 맞추는 동안에는 자동 적용을 멈춥니다.
         if (!enabled || CaptureSession(context).active) return
         val winner = RuleEngine.select(presets, snapshot, activeId)
-        val signature = signatureOf(winner)
+        val activeBranch = if (winner?.id == activeId) prefs.getInt("branch", -1) else -1
+        val branch = winner?.let { RuleEngine.branchOf(it, snapshot, activeBranch) } ?: -1
+        val signature = signatureOf(winner, branch)
         if (signature != prefs.getString("signature", "")) {
             val now = SystemClock.elapsedRealtime()
             if (signature != pendingSignature) {
@@ -77,7 +81,7 @@ class AutomationController private constructor(
                 pendingSince = now
             }
             val debounce = RuleEngine.debounceMillis(presets.firstOrNull { it.id == activeId }, winner)
-            if (immediate || now - pendingSince >= debounce) transition(winner)
+            if (immediate || now - pendingSince >= debounce) transition(winner, branch)
         } else {
             pendingSignature = null
             // 권한을 나중에 허용한 경우를 위해 실패한 항목만 다시 시도합니다.
@@ -86,14 +90,14 @@ class AutomationController private constructor(
         scheduleAlarm(snapshot.minuteOfDay)
     }
 
-    private fun signatureOf(p: Preset?) = p?.let { "${it.id}|${it.restore}|${it.actions}" } ?: ""
+    private fun signatureOf(p: Preset?, branch: Int) = p?.let { "${it.id}|${it.restore}|${it.actionsFor(branch)}" } ?: ""
 
-    private fun transition(next: Preset?) {
+    private fun transition(next: Preset?, branch: Int = -1) {
         val baseline = JSONObject(prefs.getString("baseline", "{}")!!)
         val previousKeys = JSONArray(prefs.getString("activeKeys", "[]")!!).let { a ->
             (0 until a.length()).map { a.getString(it) }.toSet()
         }
-        val nextGroups = next?.let { ActionGroups.from(it.actions) } ?: LinkedHashMap()
+        val nextGroups = next?.let { ActionGroups.from(it.actionsFor(branch)) } ?: LinkedHashMap()
         val plan = RestorePlan.of(
             baseline.keys().asSequence().toSet(),
             previousKeys,
@@ -111,7 +115,8 @@ class AutomationController private constructor(
 
         prefs.edit()
             .putString("activeId", next?.id)
-            .putString("signature", signatureOf(next))
+            .putString("signature", signatureOf(next, branch))
+            .putInt("branch", branch)
             .putBoolean("activeRestore", next?.restore ?: true)
             .putString("activeKeys", JSONArray(nextGroups.keys.toList()).toString())
             .apply()

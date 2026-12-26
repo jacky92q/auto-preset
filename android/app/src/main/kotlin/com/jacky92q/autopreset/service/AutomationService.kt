@@ -15,6 +15,7 @@ import com.jacky92q.autopreset.MainActivity
 import com.jacky92q.autopreset.R
 import com.jacky92q.autopreset.device.CaptureOverlay
 import com.jacky92q.autopreset.device.DeviceMonitor
+import com.jacky92q.autopreset.device.ScreenFilter
 
 class AutomationService : Service() {
     private lateinit var controller: AutomationController
@@ -75,6 +76,7 @@ class AutomationService : Service() {
             return START_NOT_STICKY
         }
         running = true
+        ScreenFilter.get(this).sync()
         DeviceMonitor.get(this).acquire(listener)
         refresh()
         return START_STICKY
@@ -83,6 +85,7 @@ class AutomationService : Service() {
     override fun onDestroy() {
         running = false
         overlay.hide()
+        ScreenFilter.get(this).hide()
         DeviceMonitor.get(this).release(listener)
         super.onDestroy()
     }

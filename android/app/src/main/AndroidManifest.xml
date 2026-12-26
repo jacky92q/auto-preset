@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 선택 사항: 커스텀 토스트. 없으면 시스템 토스트를 씁니다. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 

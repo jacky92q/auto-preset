@@ -74,6 +74,7 @@ class CaptureResult {
   String? get app => _json['app'] as String?;
   String get appLabel => _json['appLabel'] as String? ?? app ?? '';
   double? get lux => (_json['lux'] as num?)?.toDouble();
+  String? get fold => _json['fold'] as String?;
 
   /// 저장 당시 밝기를 기준으로 한 조도 조건 제안.
   Map<String, dynamic>? get light {
@@ -92,6 +93,7 @@ Preset applyCapture(
   required Set<String> actions,
   required bool useApp,
   required bool useLight,
+  bool useFold = false,
 }) {
   final nextActions = {...base.actions};
   for (final e in result.values.entries) {
@@ -119,6 +121,12 @@ Preset applyCapture(
   }
   final light = result.light;
   if (useLight && light != null) conditions['light'] = light;
+  final fold = result.fold;
+  if (useFold && fold != null) {
+    conditions['fold'] = {
+      'values': [fold],
+    };
+  }
   return base.copyWith(
     name: base.name.isEmpty && useApp && app != null
         ? '${result.appLabel} 모드'
@@ -177,6 +185,7 @@ class _ReviewSheetState extends State<_ReviewSheet> {
   late bool _useApp =
       widget.result.app != null && !_base.conditions.containsKey('apps');
   bool _useLight = false;
+  bool _useFold = false;
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +210,18 @@ class _ReviewSheetState extends State<_ReviewSheet> {
                 () => on == true ? _actions.add(e.key) : _actions.remove(e.key),
               ),
             ),
-          if (result.app != null || light != null) const Text('조건'),
+          if (result.app != null || light != null || result.fold != null)
+            const Text('조건'),
+          if (result.fold case final fold?)
+            CheckboxListTile(
+              title: Text(
+                '${describeCondition('fold', {
+                  'values': [fold],
+                })} 상태일 때',
+              ),
+              value: _useFold,
+              onChanged: (on) => setState(() => _useFold = on ?? false),
+            ),
           if (result.app != null)
             CheckboxListTile(
               title: Text('${result.appLabel} 실행 중일 때'),
@@ -224,6 +244,7 @@ class _ReviewSheetState extends State<_ReviewSheet> {
                 actions: _actions,
                 useApp: _useApp,
                 useLight: _useLight,
+                useFold: _useFold,
               ),
             ),
             child: const Text('편집 화면에서 확인'),

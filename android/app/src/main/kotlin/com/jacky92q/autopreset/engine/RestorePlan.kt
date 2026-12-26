@@ -19,7 +19,21 @@ object ActionGroups {
         if (actions.has("notificationVolume")) sound.put("notification", actions.getInt("notificationVolume"))
         if (sound.length() > 0) result[SOUND] = sound
         if (actions.has("mediaVolume")) result["media"] = JSONObject().put("percent", actions.getInt("mediaVolume"))
-        if (actions.has("autoRotate")) result["autoRotate"] = JSONObject().put("on", actions.getBoolean("autoRotate"))
+        fun toggle(action: String) {
+            if (actions.has(action)) result[action] = JSONObject().put("on", actions.getBoolean(action))
+        }
+
+        fun number(action: String, group: String, field: String) {
+            if (actions.has(action)) result[group] = JSONObject().put(field, actions.getInt(action))
+        }
+        toggle("autoRotate")
+        toggle("touchSound")
+        toggle("haptics")
+        toggle("dnd")
+        number("alarmVolume", "alarm", "percent")
+        number("fontScale", "fontScale", "percent")
+        number("blueFilter", "filter", "strength")
+        number("extraDim", "dim", "strength")
         return result
     }
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../models/preset.dart';
+
 class DeviceStatus {
   const DeviceStatus({
     this.lux,
@@ -15,6 +17,7 @@ class DeviceStatus {
     this.failedActions = const [],
     this.capturing = false,
     this.captureReady = false,
+    this.states = const {},
   });
 
   factory DeviceStatus.fromMap(Map<dynamic, dynamic> m) => DeviceStatus(
@@ -30,6 +33,7 @@ class DeviceStatus {
     failedActions: (m['failedActions'] as List?)?.cast<String>() ?? const [],
     capturing: m['capturing'] as bool? ?? false,
     captureReady: m['captureReady'] as bool? ?? false,
+    states: (m['states'] as Map?)?.cast<String, String>() ?? const {},
   );
 
   final double? lux;
@@ -44,6 +48,20 @@ class DeviceStatus {
   final List<String> failedActions;
   final bool capturing;
   final bool captureReady;
+  final Map<String, String> states;
+}
+
+/// 기기에서 지원하는 조건·설정 키. iOS 등은 지원하는 것만 돌려주면 UI 가 맞춰집니다.
+class Capabilities {
+  const Capabilities(this.conditions, this.actions);
+
+  /// 조회 전이거나 지원 정보를 알 수 없을 때. 폴드는 확인된 기기에만 보여줍니다.
+  Capabilities.fallback()
+    : conditions = conditionLabels.keys.where((k) => k != 'fold').toSet(),
+      actions = actionLabels.keys.toSet();
+
+  final Set<String> conditions;
+  final Set<String> actions;
 }
 
 class InstalledApp {
@@ -68,6 +86,8 @@ abstract class AutoPresetPlatform {
   Future<void> startCapture(String draft);
   Future<void> finishCapture({required bool save});
   Future<String?> takeCaptureResult();
+  Future<Capabilities> capabilities();
+  Future<void> testToast();
 }
 
 class AndroidAutoPresetPlatform implements AutoPresetPlatform {
@@ -98,6 +118,18 @@ class AndroidAutoPresetPlatform implements AutoPresetPlatform {
   @override
   Future<String?> takeCaptureResult() =>
       _methods.invokeMethod<String>('takeCaptureResult');
+
+  @override
+  Future<Capabilities> capabilities() async {
+    final m = await _methods.invokeMapMethod<String, List>('getCapabilities');
+    return Capabilities(
+      m!['conditions']!.cast<String>().toSet(),
+      m['actions']!.cast<String>().toSet(),
+    );
+  }
+
+  @override
+  Future<void> testToast() => _methods.invokeMethod('testToast');
 
   @override
   Future<Map<String, bool>> permissions() async =>
@@ -144,4 +176,10 @@ class UnsupportedAutoPresetPlatform implements AutoPresetPlatform {
 
   @override
   Future<String?> takeCaptureResult() async => null;
+
+  @override
+  Future<Capabilities> capabilities() async => Capabilities.fallback();
+
+  @override
+  Future<void> testToast() async {}
 }

@@ -21,7 +21,7 @@ class CaptureOverlay(
     private val onSave: () -> Unit,
     private val onCancel: () -> Unit,
 ) {
-    private val windows = context.getSystemService(WindowManager::class.java)
+    private var windows: WindowManager? = null
     private var view: View? = null
 
     fun show() {
@@ -37,7 +37,10 @@ class CaptureOverlay(
             x = dp(12)
             y = dp(96)
         }
-        val pill = LinearLayout(context).apply {
+        val ui = context.overlayContext()
+        val manager = ui.getSystemService(WindowManager::class.java)
+        windows = manager
+        val pill = LinearLayout(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(6), dp(6), dp(6))
             background = GradientDrawable().apply {
@@ -46,7 +49,7 @@ class CaptureOverlay(
                 setStroke(dp(1), Color.GRAY)
             }
         }
-        val icon = View(context).apply { background = SparkleDrawable() }
+        val icon = View(ui).apply { background = SparkleDrawable() }
         val save = button("저장")
         val cancel = button("✕")
         pill.addView(icon, LinearLayout.LayoutParams(dp(36), dp(36)))
@@ -57,11 +60,11 @@ class CaptureOverlay(
         cancel.setOnClickListener { onCancel() }
         listOf(pill, icon).forEach { drag(it, pill, params) }
 
-        runCatching { windows.addView(pill, params) }.onSuccess { view = pill }
+        runCatching { manager.addView(pill, params) }.onSuccess { view = pill }
     }
 
     fun hide() {
-        view?.let { runCatching { windows.removeViewImmediate(it) } }
+        view?.let { runCatching { windows?.removeViewImmediate(it) } }
         view = null
     }
 
@@ -94,7 +97,7 @@ class CaptureOverlay(
                     // gravity 가 END 이므로 x 는 방향이 반대입니다.
                     params.x = originX - (e.rawX - startX).toInt()
                     params.y = originY + (e.rawY - startY).toInt()
-                    runCatching { windows.updateViewLayout(window, params) }
+                    runCatching { windows?.updateViewLayout(window, params) }
                 }
             }
             true

@@ -24,6 +24,7 @@ interface ActionExecutor {
 
 class SettingsApplier(private val context: Context) : ActionExecutor {
     private val resolver get() = context.contentResolver
+    private val filter = ScreenFilter.get(context)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
@@ -39,6 +40,13 @@ class SettingsApplier(private val context: Context) : ActionExecutor {
                 .put("notificationRaw", audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION))
             "media" -> JSONObject().put("raw", audio.getStreamVolume(AudioManager.STREAM_MUSIC))
             "autoRotate" -> JSONObject().put("on", system(Settings.System.ACCELEROMETER_ROTATION) == 1)
+            "touchSound" -> JSONObject().put("on", system(Settings.System.SOUND_EFFECTS_ENABLED) == 1)
+            "haptics" -> JSONObject().put("on", system(Settings.System.HAPTIC_FEEDBACK_ENABLED) == 1)
+            "fontScale" -> JSONObject()
+                .put("percent", (Settings.System.getFloat(resolver, Settings.System.FONT_SCALE, 1f) * 100).roundToInt())
+            "alarm" -> JSONObject().put("raw", audio.getStreamVolume(AudioManager.STREAM_ALARM))
+            "dnd" -> JSONObject().put("filter", notifications.currentInterruptionFilter)
+            "filter", "dim" -> JSONObject().put("strength", filter.strength(key))
             else -> null
         }
     }.getOrNull()
@@ -52,7 +60,17 @@ class SettingsApplier(private val context: Context) : ActionExecutor {
                 volume(AudioManager.STREAM_MUSIC, value, "percent", "raw")
                 true
             }
-            "autoRotate" -> write(Settings.System.ACCELEROMETER_ROTATION, if (value.getBoolean("on")) 1 else 0)
+            "autoRotate" -> toggle(Settings.System.ACCELEROMETER_ROTATION, value)
+            "touchSound" -> toggle(Settings.System.SOUND_EFFECTS_ENABLED, value)
+            "haptics" -> toggle(Settings.System.HAPTIC_FEEDBACK_ENABLED, value)
+            "fontScale" -> Settings.System.canWrite(context) &&
+                Settings.System.putFloat(resolver, Settings.System.FONT_SCALE, value.getInt("percent") / 100f)
+            "alarm" -> {
+                volume(AudioManager.STREAM_ALARM, value, "percent", "raw")
+                true
+            }
+            "dnd" -> dnd(value)
+            "filter", "dim" -> filter.set(key, value.getInt("strength"))
             else -> false
         }
     }.onFailure { Log.w("AutoPreset", "apply $key failed", it) }.getOrDefault(false)
@@ -61,6 +79,20 @@ class SettingsApplier(private val context: Context) : ActionExecutor {
 
     private fun write(name: String, v: Int): Boolean =
         Settings.System.canWrite(context) && Settings.System.putInt(resolver, name, v)
+
+    private fun toggle(name: String, v: JSONObject): Boolean = write(name, if (v.getBoolean("on")) 1 else 0)
+
+    private fun dnd(v: JSONObject): Boolean {
+        if (!notifications.isNotificationPolicyAccessGranted) return false
+        notifications.setInterruptionFilter(
+            when {
+                v.has("filter") -> v.getInt("filter")
+                v.getBoolean("on") -> NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                else -> NotificationManager.INTERRUPTION_FILTER_ALL
+            },
+        )
+        return true
+    }
 
     private fun brightness(v: JSONObject): Boolean {
         val auto = v.optBoolean("auto")
