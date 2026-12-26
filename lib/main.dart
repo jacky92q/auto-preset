@@ -83,6 +83,9 @@ class _ShellState extends ConsumerState<_Shell> {
     });
     ref.listenManual(statusProvider, (_, next) {
       if (next.value?.captureReady ?? false) _handleCapture();
+      if (next.value?.learnedReady ?? false) {
+        ref.read(presetsProvider.notifier).pull();
+      }
     });
   }
 

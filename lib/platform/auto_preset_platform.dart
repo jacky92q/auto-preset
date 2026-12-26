@@ -17,6 +17,7 @@ class DeviceStatus {
     this.failedActions = const [],
     this.capturing = false,
     this.captureReady = false,
+    this.learnedReady = false,
     this.states = const {},
   });
 
@@ -33,6 +34,7 @@ class DeviceStatus {
     failedActions: (m['failedActions'] as List?)?.cast<String>() ?? const [],
     capturing: m['capturing'] as bool? ?? false,
     captureReady: m['captureReady'] as bool? ?? false,
+    learnedReady: m['learnedReady'] as bool? ?? false,
     states: (m['states'] as Map?)?.cast<String, String>() ?? const {},
   );
 
@@ -48,6 +50,7 @@ class DeviceStatus {
   final List<String> failedActions;
   final bool capturing;
   final bool captureReady;
+  final bool learnedReady;
   final Map<String, String> states;
 }
 
@@ -88,6 +91,9 @@ abstract class AutoPresetPlatform {
   Future<String?> takeCaptureResult();
   Future<Capabilities> capabilities();
   Future<void> testToast();
+
+  /// 적용 중 사용자가 바꾼 값 목록(JSON 배열). 없으면 null.
+  Future<String?> takeLearned();
 }
 
 class AndroidAutoPresetPlatform implements AutoPresetPlatform {
@@ -130,6 +136,9 @@ class AndroidAutoPresetPlatform implements AutoPresetPlatform {
 
   @override
   Future<void> testToast() => _methods.invokeMethod('testToast');
+
+  @override
+  Future<String?> takeLearned() => _methods.invokeMethod<String>('takeLearned');
 
   @override
   Future<Map<String, bool>> permissions() async =>
@@ -182,4 +191,7 @@ class UnsupportedAutoPresetPlatform implements AutoPresetPlatform {
 
   @override
   Future<void> testToast() async {}
+
+  @override
+  Future<String?> takeLearned() async => null;
 }

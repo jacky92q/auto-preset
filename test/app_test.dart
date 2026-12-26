@@ -104,6 +104,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('바꾼 값은 분기가 덮어쓰던 항목이면 분기에 저장', () {
+    const preset = Preset(
+      id: '1',
+      name: 'a',
+      actions: {'mediaVolume': 40, 'timeoutSec': 30},
+      branches: [
+        {
+          'conditions': <String, dynamic>{},
+          'actions': {'mediaVolume': 20},
+        },
+      ],
+    );
+    final result = applyLearned(preset, {
+      'id': '1',
+      'branch': 0,
+      'actions': {'mediaVolume': 70, 'timeoutSec': 60},
+    });
+    expect(result.actions, {'mediaVolume': 40, 'timeoutSec': 60});
+    expect(result.branches.single['actions'], {'mediaVolume': 70});
+    expect(result.learn, isTrue);
+  });
+
   test('JSON 왕복', () {
     final copy = Preset.fromJson(
       jsonDecode(jsonEncode(_preset.toJson())) as Map<String, dynamic>,

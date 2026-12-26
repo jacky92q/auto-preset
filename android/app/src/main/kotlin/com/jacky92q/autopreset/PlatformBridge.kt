@@ -66,6 +66,7 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
                 result.success(null)
             }
             "takeCaptureResult" -> result.success(takeResult())
+            "takeLearned" -> result.success(controller.takeLearned())
             "getCapabilities" -> result.success(
                 mapOf("conditions" to Capabilities.conditions(activity), "actions" to Capabilities.actions(activity)),
             )
@@ -166,6 +167,7 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
                 "failedActions" to controller.failedKeys,
                 "capturing" to session.active,
                 "captureReady" to session.hasResult,
+                "learnedReady" to controller.hasLearned,
                 "states" to s.states,
             ),
         )

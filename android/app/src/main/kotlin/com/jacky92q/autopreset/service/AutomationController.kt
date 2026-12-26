@@ -11,6 +11,7 @@ import com.jacky92q.autopreset.device.PresetToast
 import com.jacky92q.autopreset.device.ScreenFilter
 import com.jacky92q.autopreset.device.SettingsApplier
 import com.jacky92q.autopreset.engine.ActionGroups
+import com.jacky92q.autopreset.engine.Learning
 import com.jacky92q.autopreset.engine.Preset
 import com.jacky92q.autopreset.engine.RestorePlan
 import com.jacky92q.autopreset.engine.RuleEngine
@@ -29,6 +30,7 @@ class AutomationController private constructor(
     private val executor: ActionExecutor,
 ) {
     private val toast = PresetToast(context)
+    private val learner = PresetLearner(context, executor)
     private val prefs = context.getSharedPreferences("automation", Context.MODE_PRIVATE)
     private var presets: List<Preset> = parse(prefs.getString("presets", "[]")!!)
 
@@ -55,6 +57,7 @@ class AutomationController private constructor(
     fun pause() {
         prefs.edit().putBoolean("enabled", false).putBoolean("paused", true).apply()
         pendingSignature = null
+        learner.reset()
         cancelAlarm()
     }
 
@@ -70,10 +73,41 @@ class AutomationController private constructor(
 
     fun presetName(id: String?): String? = presets.firstOrNull { it.id == id }?.name
 
+    /** Dart 가 아직 가져가지 않은 반영 내역은 새 목록 위에도 다시 씁니다. */
     fun sync(json: String) {
-        presets = parse(json)
-        prefs.edit().putString("presets", json).apply()
+        val pending = JSONArray(prefs.getString("learned", "[]")!!)
+        val merged = (0 until pending.length()).fold(json) { acc, i -> Learning.patch(acc, pending.getJSONObject(i)) }
+        presets = parse(merged)
+        prefs.edit().putString("presets", merged).apply()
         scheduledAt = 0
+    }
+
+    val hasLearned: Boolean get() = prefs.contains("learned")
+
+    /** Dart 저장소에 반영할 변경 목록(JSON 배열). */
+    fun takeLearned(): String {
+        val result = prefs.getString("learned", "[]")!!
+        prefs.edit().remove("learned").apply()
+        return result
+    }
+
+    private fun learn(preset: Preset, branch: Int, snapshot: Snapshot) {
+        if (!preset.learn) return
+        val actions = JSONObject(preset.actionsFor(branch).toString())
+        failed.keys.forEach { if (it == "brightness") actions.remove(it) }
+        val changes = learner.observe(actions, snapshot) ?: return
+        val patch = JSONObject().put("id", preset.id).put("branch", branch).put("actions", changes)
+        val json = Learning.patch(prefs.getString("presets", "[]")!!, patch)
+        presets = parse(json)
+        val pending = JSONArray(prefs.getString("learned", "[]")!!).put(patch)
+        val updated = presets.firstOrNull { it.id == preset.id }
+        prefs.edit()
+            .putString("presets", json)
+            .putString("learned", pending.toString())
+            // 방금 바뀐 값은 이미 기기에 있으므로 다시 적용하지 않습니다.
+            .putString("signature", signatureOf(updated, branch))
+            .apply()
+        toast.show("‘${preset.name}’ 프리셋에 바꾼 값을 저장했어요", true)
     }
 
     /** 적용 중인 프리셋을 먼저 해제해, 원래 설정에서 조정을 시작합니다. */
@@ -102,6 +136,7 @@ class AutomationController private constructor(
             pendingSignature = null
             // 권한을 나중에 허용한 경우를 위해 실패한 항목만 다시 시도합니다.
             failed.entries.toList().forEach { (key, value) -> if (applyWithBaseline(key, value, winner)) failed.remove(key) }
+            if (winner != null) learn(winner, branch, snapshot)
         }
         scheduleAlarm(snapshot.minuteOfDay)
     }
@@ -126,6 +161,7 @@ class AutomationController private constructor(
         saveBaseline(baseline)
 
         val previousId = activeId
+        learner.reset()
         failed.clear()
         nextGroups.forEach { (key, value) -> if (!applyWithBaseline(key, value, next)) failed[key] = value }
 

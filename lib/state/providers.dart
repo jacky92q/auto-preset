@@ -49,25 +49,43 @@ class PresetsNotifier extends Notifier<List<Preset>> {
         debugPrint('저장된 프리셋을 읽지 못했습니다: $e');
       }
     }
-    ref.read(platformProvider).syncPresets(_encode(list));
+    Future.microtask(pull);
     return list;
   }
 
   String _encode(List<Preset> list) =>
       jsonEncode([for (final p in list) p.toJson()]);
 
-  Future<void> _commit(List<Preset> list) async {
+  /// 네이티브가 모아 둔 변경을 반영한 뒤 저장하고 다시 내려보냅니다.
+  Future<void> pull() async {
+    final platform = ref.read(platformProvider);
+    final raw = await platform.takeLearned();
+    if (raw != null) {
+      for (final patch in (jsonDecode(raw) as List)) {
+        state = [
+          for (final p in state)
+            applyLearned(p, patch as Map<String, dynamic>),
+        ];
+      }
+    }
+    final json = _encode(state);
+    await ref.read(preferencesProvider).setString(_key, json);
+    await platform.syncPresets(json);
+  }
+
+  /// 화면은 바로 바꾸고 저장은 뒤이어 합니다.
+  Future<void> _commit(List<Preset> list) {
     state = [
       for (var i = 0; i < list.length; i++)
         list[i].copyWith(priority: list.length - i),
     ];
-    final json = _encode(state);
-    await ref.read(preferencesProvider).setString(_key, json);
-    await ref.read(platformProvider).syncPresets(json);
+    return pull();
   }
 
   /// [position] 은 0 부터 시작하는 우선순위 위치입니다.
-  Future<void> save(Preset preset, int position) {
+  Future<void> save(Preset preset, int position) async {
+    // 편집해서 저장하는 값이 이전에 자동 반영된 값보다 우선합니다.
+    await pull();
     final list = state.where((p) => p.id != preset.id).toList();
     list.insert(position.clamp(0, list.length), preset);
     return _commit(list);

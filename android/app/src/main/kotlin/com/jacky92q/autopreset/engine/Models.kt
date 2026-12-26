@@ -76,6 +76,8 @@ data class Preset(
     val conditions: Conditions = Conditions(),
     val actions: JSONObject = JSONObject(),
     val branches: List<Branch> = emptyList(),
+    /** 적용 중 사용자가 바꾼 값을 프리셋에 반영. */
+    val learn: Boolean = true,
 ) {
     /** 기본 설정에 [branch] 번째 분기를 덮어쓴 결과. */
     fun actionsFor(branch: Int): JSONObject {
@@ -101,6 +103,7 @@ data class Preset(
                 enabled = o.optBoolean("enabled", true),
                 priority = o.optInt("priority"),
                 restore = o.optBoolean("restore", true),
+                learn = o.optBoolean("learn", true),
                 conditions = Conditions.fromJson(o.optJSONObject("conditions") ?: JSONObject()),
                 actions = o.optJSONObject("actions") ?: JSONObject(),
                 branches = (0 until branches.length()).map {

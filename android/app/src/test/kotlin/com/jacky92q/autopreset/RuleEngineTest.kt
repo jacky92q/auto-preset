@@ -2,6 +2,7 @@ package com.jacky92q.autopreset
 
 import com.jacky92q.autopreset.engine.CaptureDiff
 import com.jacky92q.autopreset.engine.Conditions
+import com.jacky92q.autopreset.engine.Learning
 import com.jacky92q.autopreset.engine.LightCondition
 import com.jacky92q.autopreset.engine.Preset
 import com.jacky92q.autopreset.engine.RestorePlan
@@ -9,6 +10,7 @@ import com.jacky92q.autopreset.engine.RuleEngine
 import com.jacky92q.autopreset.engine.Snapshot
 import com.jacky92q.autopreset.engine.TimeCondition
 import com.jacky92q.autopreset.engine.ToastMessage
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -92,6 +94,27 @@ class RuleEngineTest {
     fun unknownConditionNeverMatches() {
         val p = Preset.listFromJson("""[{"id":"a","conditions":{"future":{}}}]""").single()
         assertFalse(RuleEngine.matches(p, Snapshot()))
+    }
+
+    @Test
+    fun learnsOnlyChangedValuesThePresetControls() {
+        val actions = JSONObject("""{"mediaVolume":40,"brightness":{"auto":true,"level":10}}""")
+        val before = JSONObject("""{"mediaVolume":40,"timeoutSec":30,"brightness":{"auto":true,"level":10}}""")
+        val after = JSONObject("""{"mediaVolume":60,"timeoutSec":60,"brightness":{"auto":true,"level":55}}""")
+        val changes = Learning.changes(actions, before, after)
+        assertEquals(listOf("mediaVolume"), changes.keys().asSequence().toList())
+    }
+
+    @Test
+    fun patchWritesToTheBranchThatOverridesTheValue() {
+        val json = """[{"id":"a","actions":{"mediaVolume":40,"timeoutSec":30},
+            "branches":[{"conditions":{},"actions":{"mediaVolume":20}}]}]"""
+        val patch = JSONObject("""{"id":"a","branch":0,"actions":{"mediaVolume":70,"timeoutSec":60}}""")
+        val p = Preset.listFromJson(Learning.patch(json, patch)).single()
+        assertEquals(40, p.actions.getInt("mediaVolume"))
+        assertEquals(60, p.actions.getInt("timeoutSec"))
+        assertEquals(70, p.actionsFor(0).getInt("mediaVolume"))
+        assertTrue(p.learn)
     }
 
     @Test

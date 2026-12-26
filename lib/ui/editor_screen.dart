@@ -233,6 +233,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 onChanged: (v) =>
                     setState(() => _draft = _draft.copyWith(restore: v)),
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('적용 중 바꾼 값 저장'),
+                subtitle: const Text('밝기·음량 등을 직접 바꾸면 이 프리셋에 반영해요.'),
+                value: _draft.learn,
+                onChanged: (v) =>
+                    setState(() => _draft = _draft.copyWith(learn: v)),
+              ),
             ],
           ),
           _Step(
