@@ -148,6 +148,7 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
 
     private fun permissions(): Map<String, Boolean> = mapOf(
         "writeSettings" to Settings.System.canWrite(activity),
+        "overlay" to Settings.canDrawOverlays(activity),
         "usageAccess" to usageGranted(),
         "dndAccess" to activity.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted,
         "notifications" to activity.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
@@ -170,6 +171,7 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
         }
         val intent = when (id) {
             "writeSettings" -> Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, own)
+            "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, own)
             "usageAccess" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             "dndAccess" -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)

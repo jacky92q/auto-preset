@@ -6,6 +6,7 @@ import com.jacky92q.autopreset.engine.RestorePlan
 import com.jacky92q.autopreset.engine.RuleEngine
 import com.jacky92q.autopreset.engine.Snapshot
 import com.jacky92q.autopreset.engine.TimeCondition
+import com.jacky92q.autopreset.engine.ToastMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -52,6 +53,13 @@ class RuleEngineTest {
         val p = Preset.listFromJson(json).single()
         assertTrue(RuleEngine.matches(p, Snapshot(battery = 20)))
         assertFalse(RuleEngine.matches(p, Snapshot(battery = 20, charging = true)))
+    }
+
+    @Test
+    fun toastMessageReflectsFailures() {
+        assertEquals("‘A’ 프리셋을 적용했어요", ToastMessage.of("A", 2, 0))
+        assertEquals("‘A’ 적용 · 일부 설정은 제외됐어요", ToastMessage.of("A", 2, 1))
+        assertEquals("‘A’ 설정을 적용하지 못했어요", ToastMessage.of("A", 2, 2))
     }
 
     @Test

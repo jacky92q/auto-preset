@@ -10,6 +10,7 @@ const _permissions = {
   'dndAccess': ('방해 금지 접근', '무음 모드 전환'),
   'notifications': ('알림', '실행 상태 알림 표시'),
   'batteryOptimization': ('배터리 최적화 제외', '백그라운드에서 계속 동작'),
+  'overlay': ('다른 앱 위에 표시 (선택)', '예쁜 적용 알림. 없으면 시스템 토스트'),
 };
 
 const _adbCommand =

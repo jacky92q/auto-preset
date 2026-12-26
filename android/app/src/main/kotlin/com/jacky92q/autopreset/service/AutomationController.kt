@@ -7,12 +7,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import com.jacky92q.autopreset.device.ActionExecutor
+import com.jacky92q.autopreset.device.PresetToast
 import com.jacky92q.autopreset.device.SettingsApplier
 import com.jacky92q.autopreset.engine.ActionGroups
 import com.jacky92q.autopreset.engine.Preset
 import com.jacky92q.autopreset.engine.RestorePlan
 import com.jacky92q.autopreset.engine.RuleEngine
 import com.jacky92q.autopreset.engine.Snapshot
+import com.jacky92q.autopreset.engine.ToastMessage
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -25,6 +27,7 @@ class AutomationController private constructor(
     private val context: Context,
     private val executor: ActionExecutor,
 ) {
+    private val toast = PresetToast(context)
     private val prefs = context.getSharedPreferences("automation", Context.MODE_PRIVATE)
     private var presets: List<Preset> = parse(prefs.getString("presets", "[]")!!)
 
@@ -93,6 +96,7 @@ class AutomationController private constructor(
         plan.restore.forEach { if (executor.apply(it, baseline.getJSONObject(it))) baseline.remove(it) }
         saveBaseline(baseline)
 
+        val previousId = activeId
         failed.clear()
         nextGroups.forEach { (key, value) -> if (!applyWithBaseline(key, value, next)) failed[key] = value }
 
@@ -103,6 +107,11 @@ class AutomationController private constructor(
             .putString("activeKeys", JSONArray(nextGroups.keys.toList()).toString())
             .apply()
         pendingSignature = null
+
+        // 적용 중인 프리셋을 편집한 경우에는 다시 알리지 않습니다.
+        if (next != null && next.id != previousId) {
+            toast.show(ToastMessage.of(next.name, nextGroups.size, failed.size), failed.isEmpty())
+        }
     }
 
     private fun applyWithBaseline(key: String, value: JSONObject, preset: Preset?): Boolean {
