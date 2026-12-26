@@ -74,14 +74,25 @@ class PresetToast(private val context: Context) {
         val background = if (dark) Color.WHITE else Color.BLACK
         val foreground = if (dark) Color.BLACK else Color.WHITE
 
-        val icon = TextView(context).apply {
-            text = if (success) "✓" else "!"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(background)
-            this.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(foreground)
+        val icon: View = if (success) {
+            View(context).apply {
+                this.background = SparkleDrawable()
+                scaleX = 0f
+                scaleY = 0f
+                rotation = -90f
+                animate().scaleX(1f).scaleY(1f).rotation(0f).setStartDelay(120).setDuration(450)
+                    .setInterpolator(OvershootInterpolator(2f)).start()
+            }
+        } else {
+            TextView(context).apply {
+                text = "!"
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(background)
+                this.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(foreground)
+                }
             }
         }
         val label = TextView(context).apply {

@@ -13,7 +13,6 @@ object ActionGroups {
         val result = LinkedHashMap<String, JSONObject>()
         actions.optJSONObject("brightness")?.let { result["brightness"] = it }
         if (actions.has("timeoutSec")) result["timeout"] = JSONObject().put("seconds", actions.getInt("timeoutSec"))
-        if (actions.has("darkMode")) result["darkMode"] = JSONObject().put("on", actions.getBoolean("darkMode"))
         val sound = JSONObject()
         if (actions.has("ringerMode")) sound.put("mode", actions.getString("ringerMode"))
         if (actions.has("ringVolume")) sound.put("ring", actions.getInt("ringVolume"))

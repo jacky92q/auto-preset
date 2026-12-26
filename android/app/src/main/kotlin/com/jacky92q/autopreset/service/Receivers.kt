@@ -9,7 +9,9 @@ import com.jacky92q.autopreset.device.DeviceMonitor
 class RestartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val expected = intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
-        if (expected && AutomationController.get(context).enabled) AutomationService.start(context)
+        if (!expected) return
+        CaptureSession(context).cancel()
+        if (AutomationController.get(context).enabled) AutomationService.start(context)
     }
 }
 

@@ -9,6 +9,18 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         bridge = PlatformBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        handleSave(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleSave(intent)
+    }
+
+    private fun handleSave(intent: Intent?) {
+        if (intent?.getBooleanExtra(AutomationService.EXTRA_SAVE_CAPTURE, false) != true) return
+        intent.removeExtra(AutomationService.EXTRA_SAVE_CAPTURE)
+        bridge?.finishCapture(save = true)
     }
 
     override fun onStart() {

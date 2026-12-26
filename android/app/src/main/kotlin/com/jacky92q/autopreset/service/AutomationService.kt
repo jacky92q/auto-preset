@@ -13,18 +13,32 @@ import android.os.IBinder
 import android.util.Log
 import com.jacky92q.autopreset.MainActivity
 import com.jacky92q.autopreset.R
+import com.jacky92q.autopreset.device.CaptureOverlay
 import com.jacky92q.autopreset.device.DeviceMonitor
 
 class AutomationService : Service() {
     private lateinit var controller: AutomationController
     private var shownName: String? = null
+    private var shownCapturing = false
+    private lateinit var session: CaptureSession
+    private lateinit var overlay: CaptureOverlay
 
     private val listener = DeviceMonitor.Listener { snapshot ->
+        if (session.expired) session.cancel()
+        session.observe(snapshot)
         controller.evaluate(snapshot)
+        refresh()
+        if (!controller.enabled && !session.active) stopSelf()
+    }
+
+    /** 알림과 떠 있는 버튼을 현재 상태에 맞춥니다. */
+    private fun refresh() {
+        if (session.active) overlay.show() else overlay.hide()
         val name = controller.presetName(controller.activeId)
-        if (name != shownName) {
+        if (name != shownName || session.active != shownCapturing) {
             shownName = name
-            getSystemService(NotificationManager::class.java).notify(ID, notification(name))
+            shownCapturing = session.active
+            getSystemService(NotificationManager::class.java).notify(ID, notification())
         }
     }
 
@@ -33,49 +47,82 @@ class AutomationService : Service() {
     override fun onCreate() {
         super.onCreate()
         controller = AutomationController.get(this)
+        session = CaptureSession(this)
+        overlay = CaptureOverlay(
+            this,
+            onSave = { startActivity(saveIntent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            onCancel = {
+                session.cancel()
+                start(this)
+            },
+        )
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "자동화 실행 상태", NotificationManager.IMPORTANCE_LOW),
         )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = notification(shownName)
+        if (intent?.action == ACTION_CANCEL) session.cancel()
+        shownCapturing = session.active
+        val notification = notification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(ID, notification)
         }
-        if (!controller.enabled) {
+        if (!controller.enabled && !session.active) {
             stopSelf()
             return START_NOT_STICKY
         }
         running = true
         DeviceMonitor.get(this).acquire(listener)
+        refresh()
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = false
+        overlay.hide()
         DeviceMonitor.get(this).release(listener)
         super.onDestroy()
     }
 
-    private fun notification(presetName: String?): Notification =
-        Notification.Builder(this, CHANNEL)
+    private fun notification(): Notification {
+        val capturing = session.active
+        val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("AutoPreset 실행 중")
-            .setContentText(presetName?.let { "적용 중: $it" } ?: "조건을 기다리는 중")
+            .setContentTitle(if (capturing) "설정을 맞추는 중" else "AutoPreset 실행 중")
+            .setContentText(
+                when {
+                    capturing -> "원하는 값으로 조정한 뒤 저장을 누르세요"
+                    shownName != null -> "적용 중: $shownName"
+                    else -> "조건을 기다리는 중"
+                },
+            )
             .setOngoing(true)
             .setContentIntent(
-                PendingIntent.getActivity(
-                    this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-                ),
+                PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
             )
-            .build()
+        if (capturing) {
+            val save = PendingIntent.getActivity(this, 1, saveIntent(this), PendingIntent.FLAG_IMMUTABLE)
+            val cancel = PendingIntent.getService(
+                this, 2, Intent(this, AutomationService::class.java).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(Notification.Action.Builder(null, "저장", save).build())
+            builder.addAction(Notification.Action.Builder(null, "취소", cancel).build())
+        }
+        return builder.build()
+    }
 
     companion object {
         private const val CHANNEL = "automation"
         private const val ID = 1
+        private const val ACTION_CANCEL = "com.jacky92q.autopreset.CANCEL_CAPTURE"
+        const val EXTRA_SAVE_CAPTURE = "saveCapture"
+
+        private fun saveIntent(context: Context) = Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_SAVE_CAPTURE, true)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
         var running = false
             private set

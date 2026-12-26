@@ -58,9 +58,16 @@ class AutomationController private constructor(
         scheduledAt = 0
     }
 
+    /** 적용 중인 프리셋을 먼저 해제해, 원래 설정에서 조정을 시작합니다. */
+    fun beginCapture(draft: String) {
+        transition(null)
+        CaptureSession(context, executor).begin(draft)
+    }
+
     /** [immediate] 가 false 면 2초간 같은 결과가 유지될 때만 전환합니다. */
     fun evaluate(snapshot: Snapshot, immediate: Boolean = false) {
-        if (!enabled) return
+        // 직접 맞추는 동안에는 자동 적용을 멈춥니다.
+        if (!enabled || CaptureSession(context).active) return
         val winner = RuleEngine.select(presets, snapshot, activeId)
         val signature = signatureOf(winner)
         if (signature != prefs.getString("signature", "")) {
@@ -92,8 +99,9 @@ class AutomationController private constructor(
             prefs.getBoolean("activeRestore", true),
             nextGroups.keys,
         )
+        baseline.remove("darkMode") // 지원을 중단한 항목
         plan.discard.forEach { baseline.remove(it) }
-        plan.restore.forEach { if (executor.apply(it, baseline.getJSONObject(it))) baseline.remove(it) }
+        plan.restore.filter(baseline::has).forEach { if (executor.apply(it, baseline.getJSONObject(it))) baseline.remove(it) }
         saveBaseline(baseline)
 
         val previousId = activeId

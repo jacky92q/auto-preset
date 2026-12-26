@@ -11,8 +11,6 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 선택 사항: 커스텀 토스트. 없으면 시스템 토스트를 씁니다. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- 선택 사항: adb 로만 부여됩니다(다크 모드 전환). -->
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
     <!-- QUERY_ALL_PACKAGES 없이 런처 앱 목록만 조회합니다. -->
     <queries>
