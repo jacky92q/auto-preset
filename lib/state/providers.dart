@@ -1,0 +1,105 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/preset.dart';
+import '../platform/auto_preset_platform.dart';
+
+final preferencesProvider = Provider<SharedPreferences>(
+  (ref) => throw UnimplementedError('main() 에서 override 합니다.'),
+);
+
+final platformProvider = Provider<AutoPresetPlatform>(
+  (ref) => AutoPresetPlatform(),
+);
+
+final statusProvider = StreamProvider<DeviceStatus>(
+  (ref) => ref.watch(platformProvider).status(),
+);
+
+final permissionsProvider = FutureProvider<Map<String, bool>>(
+  (ref) => ref.watch(platformProvider).permissions(),
+);
+
+final installedAppsProvider = FutureProvider.autoDispose<List<InstalledApp>>(
+  (ref) => ref.watch(platformProvider).installedApps(),
+);
+
+/// 프리셋 목록. 앞에 있을수록 우선순위가 높습니다.
+class PresetsNotifier extends Notifier<List<Preset>> {
+  static const _key = 'presets';
+
+  @override
+  List<Preset> build() {
+    var list = <Preset>[];
+    final raw = ref.watch(preferencesProvider).getString(_key);
+    if (raw != null) {
+      try {
+        list = [
+          for (final e in jsonDecode(raw) as List)
+            Preset.fromJson(e as Map<String, dynamic>),
+        ]..sort((a, b) => b.priority.compareTo(a.priority));
+      } on Object catch (e) {
+        debugPrint('저장된 프리셋을 읽지 못했습니다: $e');
+      }
+    }
+    ref.read(platformProvider).syncPresets(_encode(list));
+    return list;
+  }
+
+  String _encode(List<Preset> list) =>
+      jsonEncode([for (final p in list) p.toJson()]);
+
+  Future<void> _commit(List<Preset> list) async {
+    state = [
+      for (var i = 0; i < list.length; i++)
+        list[i].copyWith(priority: list.length - i),
+    ];
+    final json = _encode(state);
+    await ref.read(preferencesProvider).setString(_key, json);
+    await ref.read(platformProvider).syncPresets(json);
+  }
+
+  /// [position] 은 0 부터 시작하는 우선순위 위치입니다.
+  Future<void> save(Preset preset, int position) {
+    final list = state.where((p) => p.id != preset.id).toList();
+    list.insert(position.clamp(0, list.length), preset);
+    return _commit(list);
+  }
+
+  Future<void> remove(String id) =>
+      _commit(state.where((p) => p.id != id).toList());
+
+  Future<void> toggle(String id, bool enabled) => _commit([
+    for (final p in state) p.id == id ? p.copyWith(enabled: enabled) : p,
+  ]);
+
+  Future<void> reorder(int oldIndex, int newIndex) {
+    final list = [...state];
+    list.insert(newIndex, list.removeAt(oldIndex));
+    return _commit(list);
+  }
+}
+
+final presetsProvider = NotifierProvider<PresetsNotifier, List<Preset>>(
+  PresetsNotifier.new,
+);
+
+class ThemeModeNotifier extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() {
+    final name = ref.watch(preferencesProvider).getString('themeMode');
+    return ThemeMode.values.asNameMap()[name] ?? ThemeMode.dark;
+  }
+
+  void set(ThemeMode mode) {
+    state = mode;
+    ref.read(preferencesProvider).setString('themeMode', mode.name);
+  }
+}
+
+final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
+  ThemeModeNotifier.new,
+);
