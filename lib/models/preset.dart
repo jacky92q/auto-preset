@@ -1,7 +1,7 @@
 /// 프리셋 모델. JSON 구조는 네이티브(Kotlin) `Preset` 과 공유합니다.
 ///
 /// conditions: light{min,max} · battery{min,max,charging} · apps{packages,labels} · time{start,end,days}
-/// actions: brightness{auto,level} · timeoutSec · darkMode · mediaVolume · ringVolume ·
+/// actions: brightness{auto,level} · timeoutSec · mediaVolume · ringVolume ·
 ///          notificationVolume · ringerMode · autoRotate
 class Preset {
   const Preset({
@@ -21,7 +21,9 @@ class Preset {
     priority: json['priority'] as int? ?? 0,
     restore: json['restore'] as bool? ?? true,
     conditions: Map<String, dynamic>.from(json['conditions'] as Map? ?? {}),
-    actions: Map<String, dynamic>.from(json['actions'] as Map? ?? {}),
+    // 다크 모드 액션은 지원을 중단했습니다.
+    actions: Map<String, dynamic>.from(json['actions'] as Map? ?? {})
+      ..remove('darkMode'),
   );
 
   final String id;
@@ -70,7 +72,6 @@ const conditionLabels = {
 const actionLabels = {
   'brightness': '화면 밝기',
   'timeoutSec': '화면 자동 꺼짐',
-  'darkMode': '다크 모드 (ADB 필요)',
   'ringerMode': '소리 모드',
   'mediaVolume': '미디어 음량',
   'ringVolume': '벨소리 음량',
@@ -121,8 +122,6 @@ String describeAction(String key, Object? v) {
       return m['auto'] == true ? '자동 밝기' : '밝기 ${m['level']}%';
     case 'timeoutSec':
       return '$label ${formatTimeout(v as int)}';
-    case 'darkMode':
-      return v == true ? '다크 모드 켜기' : '다크 모드 끄기';
     case 'autoRotate':
       return v == true ? '자동 회전 켜기' : '자동 회전 끄기';
     case 'ringerMode':

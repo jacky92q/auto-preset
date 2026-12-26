@@ -49,6 +49,7 @@ class PresetCard extends StatefulWidget {
     required this.active,
     required this.onToggle,
     required this.onEdit,
+    required this.onTune,
   });
 
   final Preset preset;
@@ -56,6 +57,7 @@ class PresetCard extends StatefulWidget {
   final bool active;
   final ValueChanged<bool> onToggle;
   final VoidCallback onEdit;
+  final VoidCallback onTune;
 
   @override
   State<PresetCard> createState() => _PresetCardState();
@@ -133,12 +135,19 @@ class _PresetCardState extends State<PresetCard> {
                     Text('설정', style: theme.textTheme.labelLarge),
                     for (final e in preset.actions.entries)
                       Text(describeAction(e.key, e.value)),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: widget.onEdit,
-                        child: const Text('편집'),
-                      ),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      children: [
+                        TextButton.icon(
+                          onPressed: widget.onTune,
+                          icon: const Icon(Icons.auto_awesome, size: 18),
+                          label: const Text('실제로 맞추기'),
+                        ),
+                        TextButton(
+                          onPressed: widget.onEdit,
+                          child: const Text('편집'),
+                        ),
+                      ],
                     ),
                   ],
                 ],

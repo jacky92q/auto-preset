@@ -5,8 +5,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'state/providers.dart';
 import 'ui/home_screen.dart';
+import 'ui/permission_guide.dart';
 import 'ui/settings_screen.dart';
 import 'ui/theme.dart';
+import 'ui/tuning.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -51,6 +53,8 @@ class _Shell extends ConsumerStatefulWidget {
 
 class _ShellState extends ConsumerState<_Shell> {
   int _tab = 0;
+  bool _guideChecked = false;
+  bool _handling = false;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -60,6 +64,34 @@ class _ShellState extends ConsumerState<_Shell> {
     _lifecycle = AppLifecycleListener(
       onResume: () => ref.invalidate(permissionsProvider),
     );
+    // 앱을 켤 때 필요한 권한이 없으면 한 번 안내합니다.
+    ref.listenManual(permissionsProvider, fireImmediately: true, (_, next) {
+      final granted = next.value;
+      if (granted == null || _guideChecked) return;
+      _guideChecked = true;
+      if (!needsGuide(granted)) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) => const PermissionGuide(),
+          ),
+        );
+      });
+    });
+    ref.listenManual(statusProvider, (_, next) {
+      if (next.value?.captureReady ?? false) _handleCapture();
+    });
+  }
+
+  Future<void> _handleCapture() async {
+    if (_handling) return;
+    _handling = true;
+    final raw = await ref.read(platformProvider).takeCaptureResult();
+    if (raw != null && mounted) await openCaptureResult(context, ref, raw);
+    _handling = false;
   }
 
   @override

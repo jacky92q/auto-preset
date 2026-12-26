@@ -305,7 +305,6 @@ Future<Object?> editAction(BuildContext context, String kind, Object? current) {
           update,
         ),
       );
-    case 'darkMode':
     case 'autoRotate':
       return onOff(current as bool? ?? true);
     default:

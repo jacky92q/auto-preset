@@ -17,7 +17,7 @@ android/…/autopreset/
 
 | 채널 | 내용 |
 |---|---|
-| `autopreset/methods` | `syncPresets`, `setAutomationEnabled`, `getPermissions`, `openPermission`, `getInstalledApps` |
+| `autopreset/methods` | `syncPresets`, `setAutomationEnabled`, `getPermissions`, `openPermission`, `getInstalledApps`, `startCapture`, `finishCapture`, `takeCaptureResult` |
 | `autopreset/status` | 조도, 배터리, 포그라운드 앱, 적용 중인 프리셋, 실패 항목 |
 
 ## 가능한 것과 제한
@@ -28,13 +28,16 @@ android/…/autopreset/
 | 소리/진동 | 없음 | |
 | 무음 | 방해 금지 접근 | 무음 해제에도 필요 |
 | 음량 | 없음 | 무음·진동 상태에서는 벨/알림 음량을 건너뜀 |
-| 다크 모드 | `WRITE_SECURE_SETTINGS` (adb) | 실험적. 기기에 따라 반영되지 않음 |
 | Wi‑Fi·모바일 데이터·화질 모드 | 지원 안 함 | Shizuku 등으로 `ActionExecutor` 를 확장해야 함 |
 
 - 프리셋이 적용되면 토스트를 띄웁니다. "다른 앱 위에 표시"를 허용하면 커스텀 디자인, 아니면 시스템 토스트입니다(알림이 꺼져 있으면 시스템 토스트는 안 보일 수 있음). 화면이 꺼져 있으면 띄우지 않습니다.
 - 화면이 꺼지면 많은 기기에서 조도 센서가 갱신되지 않고, 앱 조건은 해제됩니다.
 - 시간 조건은 절전(Doze) 중 몇 분 늦을 수 있습니다.
 - 제조사의 절전 기능이 서비스를 종료할 수 있으니 배터리 최적화에서 제외하세요.
+
+## 실제로 써보면서 맞추기
+
+새 프리셋(+) 또는 기존 프리셋에서 시작하면, 보던 앱으로 돌아가 밝기·음량 등을 조정한 뒤 떠 있는 ✦ 버튼(또는 알림)의 저장을 누릅니다. 저장할 항목을 고른 다음 편집 화면에서 확정합니다. 맞추는 동안 자동화는 멈추고, 끝나면 시작 전 설정으로 돌아갑니다(30분 뒤 자동 취소). 고정 밝기를 저장하려면 자동 밝기를 끄고 조정하세요.
 
 ## 빌드
 

@@ -13,6 +13,8 @@ class DeviceStatus {
     this.serviceRunning = false,
     this.activePresetId,
     this.failedActions = const [],
+    this.capturing = false,
+    this.captureReady = false,
   });
 
   factory DeviceStatus.fromMap(Map<dynamic, dynamic> m) => DeviceStatus(
@@ -26,6 +28,8 @@ class DeviceStatus {
     serviceRunning: m['serviceRunning'] as bool? ?? false,
     activePresetId: m['activePresetId'] as String?,
     failedActions: (m['failedActions'] as List?)?.cast<String>() ?? const [],
+    capturing: m['capturing'] as bool? ?? false,
+    captureReady: m['captureReady'] as bool? ?? false,
   );
 
   final double? lux;
@@ -38,6 +42,8 @@ class DeviceStatus {
   final bool serviceRunning;
   final String? activePresetId;
   final List<String> failedActions;
+  final bool capturing;
+  final bool captureReady;
 }
 
 class InstalledApp {
@@ -59,6 +65,9 @@ abstract class AutoPresetPlatform {
   Future<Map<String, bool>> permissions();
   Future<void> openPermission(String id);
   Future<List<InstalledApp>> installedApps();
+  Future<void> startCapture(String draft);
+  Future<void> finishCapture({required bool save});
+  Future<String?> takeCaptureResult();
 }
 
 class AndroidAutoPresetPlatform implements AutoPresetPlatform {
@@ -77,6 +86,18 @@ class AndroidAutoPresetPlatform implements AutoPresetPlatform {
   @override
   Future<void> setAutomationEnabled(bool enabled) =>
       _methods.invokeMethod('setAutomationEnabled', enabled);
+
+  @override
+  Future<void> startCapture(String draft) =>
+      _methods.invokeMethod('startCapture', draft);
+
+  @override
+  Future<void> finishCapture({required bool save}) =>
+      _methods.invokeMethod('finishCapture', save);
+
+  @override
+  Future<String?> takeCaptureResult() =>
+      _methods.invokeMethod<String>('takeCaptureResult');
 
   @override
   Future<Map<String, bool>> permissions() async =>
@@ -114,4 +135,13 @@ class UnsupportedAutoPresetPlatform implements AutoPresetPlatform {
 
   @override
   Future<List<InstalledApp>> installedApps() async => [];
+
+  @override
+  Future<void> startCapture(String draft) async {}
+
+  @override
+  Future<void> finishCapture({required bool save}) async {}
+
+  @override
+  Future<String?> takeCaptureResult() async => null;
 }

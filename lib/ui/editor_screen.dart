@@ -4,13 +4,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/preset.dart';
 import '../state/providers.dart';
+import 'tuning.dart';
 import 'widgets/preset_card.dart';
 import 'widgets/sheets.dart';
 
 class EditorScreen extends ConsumerStatefulWidget {
-  const EditorScreen({super.key, this.preset});
+  const EditorScreen({super.key, this.preset, this.draft});
 
+  /// 저장돼 있는 프리셋. 새로 만들 때는 null.
   final Preset? preset;
+
+  /// 미리 채워 둘 값(추천 프리셋, 직접 맞춘 결과).
+  final Preset? draft;
 
   @override
   ConsumerState<EditorScreen> createState() => _EditorScreenState();
@@ -18,8 +23,7 @@ class EditorScreen extends ConsumerStatefulWidget {
 
 class _EditorScreenState extends ConsumerState<EditorScreen> {
   late Preset _draft =
-      widget.preset ??
-      Preset(id: DateTime.now().microsecondsSinceEpoch.toString(), name: '');
+      widget.draft ?? widget.preset ?? Preset(id: newPresetId(), name: '');
   late final _name = TextEditingController(text: _draft.name);
   late int _position;
 
@@ -79,6 +83,16 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     );
   }
 
+  Future<void> _tune() async {
+    final started = await startTuning(
+      context,
+      ref,
+      _draft.copyWith(name: _name.text.trim()),
+      isNew: widget.preset == null,
+    );
+    if (started && mounted) Navigator.pop(context);
+  }
+
   Future<void> _save() async {
     HapticFeedback.mediumImpact();
     await ref
@@ -130,6 +144,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          OutlinedButton.icon(
+            onPressed: _tune,
+            icon: const Icon(Icons.auto_awesome),
+            label: const Text('실제로 써보면서 맞추기'),
+          ),
           _Step(
             title: '1. 이름 & 우선순위',
             children: [

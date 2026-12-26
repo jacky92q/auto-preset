@@ -19,6 +19,7 @@ import com.jacky92q.autopreset.device.DeviceMonitor
 import com.jacky92q.autopreset.engine.Snapshot
 import com.jacky92q.autopreset.service.AutomationController
 import com.jacky92q.autopreset.service.AutomationService
+import com.jacky92q.autopreset.service.CaptureSession
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -33,6 +34,7 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
     private val events = EventChannel(messenger, "autopreset/status")
     private val monitor = DeviceMonitor.get(activity)
     private val controller = AutomationController.get(activity)
+    private val session = CaptureSession(activity)
     private val main = Handler(Looper.getMainLooper())
     private var sink: EventChannel.EventSink? = null
     private var visible = true
@@ -42,7 +44,7 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
         methods.setMethodCallHandler(this)
         events.setStreamHandler(this)
         // 앱을 열었을 때 서비스가 죽어 있으면 되살립니다.
-        if (controller.enabled) AutomationService.start(activity)
+        if (controller.enabled || session.active) AutomationService.start(activity)
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -56,6 +58,12 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
                 result.success(null)
             }
             "setAutomationEnabled" -> setEnabled(call.arguments as Boolean, result)
+            "startCapture" -> startCapture(call.arguments as String, result)
+            "finishCapture" -> {
+                finishCapture(call.arguments as Boolean)
+                result.success(null)
+            }
+            "takeCaptureResult" -> result.success(takeResult())
             "getPermissions" -> result.success(permissions())
             "openPermission" -> {
                 openPermission(call.arguments as String)
@@ -81,6 +89,35 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
         }
         emit(monitor.snapshot())
         result.success(null)
+    }
+
+    private fun startCapture(draft: String, result: MethodChannel.Result) {
+        val notifications = activity.getSystemService(NotificationManager::class.java)
+        if (!Settings.System.canWrite(activity)) {
+            return result.error("permission", "'시스템 설정 변경' 권한이 필요합니다.", null)
+        }
+        if (!Settings.canDrawOverlays(activity) && !notifications.areNotificationsEnabled()) {
+            return result.error("permission", "저장 버튼을 보여주려면 '다른 앱 위에 표시' 또는 알림 권한이 필요합니다.", null)
+        }
+        controller.beginCapture(draft)
+        if (!AutomationService.start(activity)) {
+            session.cancel()
+            return result.error("service", "백그라운드 서비스를 시작하지 못했습니다.", null)
+        }
+        result.success(null)
+        // 직전에 보던 화면으로 돌아갑니다.
+        activity.moveTaskToBack(true)
+    }
+
+    fun finishCapture(save: Boolean) {
+        if (save) session.save(monitor.snapshot()) else session.cancel()
+        if (controller.enabled) AutomationService.start(activity) else AutomationService.stop(activity)
+        emit(monitor.snapshot())
+    }
+
+    private fun takeResult(): String? = session.takeResult()?.let { json ->
+        json.optString("app").takeIf { it.isNotEmpty() }?.let { json.put("appLabel", label(it)) }
+        json.toString()
     }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -118,6 +155,8 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
                 "serviceRunning" to AutomationService.running,
                 "activePresetId" to if (controller.enabled) controller.activeId else null,
                 "failedActions" to controller.failedKeys,
+                "capturing" to session.active,
+                "captureReady" to session.hasResult,
             ),
         )
     }
@@ -154,7 +193,6 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
         "notifications" to activity.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
         "batteryOptimization" to activity.getSystemService(PowerManager::class.java)
             .isIgnoringBatteryOptimizations(activity.packageName),
-        "secureSettings" to granted(Manifest.permission.WRITE_SECURE_SETTINGS),
     )
 
     @SuppressLint("BatteryLife")

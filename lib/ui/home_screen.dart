@@ -6,16 +6,37 @@ import '../models/preset.dart';
 import '../platform/auto_preset_platform.dart';
 import '../state/providers.dart';
 import 'editor_screen.dart';
+import 'recommended.dart';
+import 'tuning.dart';
 import 'widgets/preset_card.dart';
+import 'widgets/sheets.dart';
 import 'widgets/status_card.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
-  void _edit(BuildContext context, [Preset? preset]) => Navigator.push(
-    context,
-    MaterialPageRoute<void>(builder: (_) => EditorScreen(preset: preset)),
-  );
+  void _edit(BuildContext context, {Preset? preset, Preset? draft}) =>
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => EditorScreen(preset: preset, draft: draft),
+        ),
+      );
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final choice = await pickKind(context, '새 프리셋', const {
+      'tune': '✦ 실제로 써보면서 만들기',
+      'manual': '직접 입력해서 만들기',
+    });
+    if (choice == null || !context.mounted) return;
+    if (choice == 'manual') return _edit(context);
+    await startTuning(
+      context,
+      ref,
+      Preset(id: newPresetId(), name: ''),
+      isNew: true,
+    );
+  }
 
   Future<void> _setEnabled(
     BuildContext context,
@@ -54,7 +75,7 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('AutoPreset')),
       floatingActionButton: FloatingActionButton(
         tooltip: '프리셋 추가',
-        onPressed: () => _edit(context),
+        onPressed: () => _add(context, ref),
         child: const Icon(Icons.add),
       ),
       body: ReorderableListView.builder(
@@ -92,7 +113,51 @@ class HomeScreen extends ConsumerWidget {
                 padding: EdgeInsets.all(8),
                 child: Text('일부 설정을 적용하지 못했습니다. 권한을 확인하세요.'),
               ),
+            if (status.capturing)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.auto_awesome),
+                  title: const Text('설정을 맞추는 중'),
+                  subtitle: const Text('자동 적용은 잠시 멈춥니다.'),
+                  trailing: Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: () => ref
+                            .read(platformProvider)
+                            .finishCapture(save: false),
+                        child: const Text('취소'),
+                      ),
+                      TextButton(
+                        onPressed: () => ref
+                            .read(platformProvider)
+                            .finishCapture(save: true),
+                        child: const Text('저장'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             StatusCard(status: status, activeName: active?.name),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
+              child: Text('추천 프리셋'),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final t in recommendedPresets)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        avatar: Icon(t.icon, size: 18),
+                        label: Text(t.name),
+                        onPressed: () => _edit(context, draft: t.create()),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             if (presets.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(32),
@@ -112,7 +177,8 @@ class HomeScreen extends ConsumerWidget {
             active: p.id == active?.id,
             onToggle: (v) =>
                 ref.read(presetsProvider.notifier).toggle(p.id, v),
-            onEdit: () => _edit(context, p),
+            onEdit: () => _edit(context, preset: p),
+            onTune: () => startTuning(context, ref, p, isNew: false),
           );
         },
       ),

@@ -1,5 +1,6 @@
 package com.jacky92q.autopreset
 
+import com.jacky92q.autopreset.engine.CaptureDiff
 import com.jacky92q.autopreset.engine.LightCondition
 import com.jacky92q.autopreset.engine.Preset
 import com.jacky92q.autopreset.engine.RestorePlan
@@ -53,6 +54,13 @@ class RuleEngineTest {
         val p = Preset.listFromJson(json).single()
         assertTrue(RuleEngine.matches(p, Snapshot(battery = 20)))
         assertFalse(RuleEngine.matches(p, Snapshot(battery = 20, charging = true)))
+    }
+
+    @Test
+    fun captureDiffListsChangedKeysOnly() {
+        val start = mapOf("mediaVolume" to "50", "autoRotate" to "true")
+        val end = mapOf("mediaVolume" to "80", "autoRotate" to "true", "ringerMode" to "vibrate")
+        assertEquals(listOf("mediaVolume", "ringerMode"), CaptureDiff.changed(start, end))
     }
 
     @Test
