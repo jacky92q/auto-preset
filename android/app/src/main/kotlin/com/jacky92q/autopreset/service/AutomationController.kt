@@ -12,6 +12,7 @@ import com.jacky92q.autopreset.device.ScreenFilter
 import com.jacky92q.autopreset.device.SettingsApplier
 import com.jacky92q.autopreset.engine.ActionGroups
 import com.jacky92q.autopreset.engine.Learning
+import com.jacky92q.autopreset.engine.PerScreenRotation
 import com.jacky92q.autopreset.engine.Preset
 import com.jacky92q.autopreset.engine.RestorePlan
 import com.jacky92q.autopreset.engine.RuleEngine
@@ -38,6 +39,10 @@ class AutomationController private constructor(
     private var pendingSince = 0L
     private var scheduledAt = 0L
     private val failed = LinkedHashMap<String, JSONObject>()
+
+    private var switchedFrom: String? = null
+    private var switchedAt = 0L
+    private var swapped = false
 
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", false)
@@ -120,6 +125,7 @@ class AutomationController private constructor(
     fun evaluate(snapshot: Snapshot, immediate: Boolean = false) {
         // 직접 맞추는 동안에는 자동 적용을 멈춥니다.
         if (!enabled || CaptureSession(context).active) return
+        val switching = followScreen()
         val winner = RuleEngine.select(presets, snapshot, activeId)
         val activeBranch = if (winner?.id == activeId) prefs.getInt("branch", -1) else -1
         val branch = winner?.let { RuleEngine.branchOf(it, snapshot, activeBranch) } ?: -1
@@ -136,9 +142,51 @@ class AutomationController private constructor(
             pendingSignature = null
             // 권한을 나중에 허용한 경우를 위해 실패한 항목만 다시 시도합니다.
             failed.entries.toList().forEach { (key, value) -> if (applyWithBaseline(key, value, winner)) failed.remove(key) }
-            if (winner != null) learn(winner, branch, snapshot)
+            // 화면을 바꾼 직후의 변화는 시스템이 한 것이므로 저장하지 않습니다.
+            if (switching) learner.reset() else if (winner != null) learn(winner, branch, snapshot)
         }
         scheduleAlarm(snapshot.minuteOfDay)
+    }
+
+    /** 폴드를 접거나 편 직후면 true. 그동안 자동 회전을 프리셋 값으로 유지합니다. */
+    private fun followScreen(): Boolean {
+        val screen = if (context.resources.configuration.smallestScreenWidthDp >= 600) "main" else "cover"
+        val last = prefs.getString("screen", null)
+        val now = SystemClock.elapsedRealtime()
+        if (screen != last) {
+            prefs.edit().putString("screen", screen).apply()
+            if (last == null) return false
+            switchedFrom = last
+            switchedAt = now
+            swapped = false
+        }
+        val from = switchedFrom ?: return false
+        val saved = JSONObject(prefs.getString("rotationStash", "{}")!!)
+        val stash = saved.keys().asSequence().associateWith { saved.getBoolean(it) }
+        val active = presets.firstOrNull { it.id == activeId }
+        val actions = active?.actionsFor(prefs.getInt("branch", -1))
+        val target = actions?.takeIf { it.has("autoRotate") }?.getBoolean("autoRotate")
+        if (now - switchedAt > SCREEN_SETTLE_MS) {
+            switchedFrom = null
+            // 미뤄 둔 복원은 끝났습니다.
+            if (target == null && screen in stash) saveStash(stash - screen)
+            return false
+        }
+        val current = executor.capture("autoRotate")?.getBoolean("on") ?: return true
+        val baseline = JSONObject(prefs.getString("baseline", "{}")!!)
+        val state = PerScreenRotation.State(stash, baseline.optJSONObject("autoRotate")?.getBoolean("on"), swapped)
+        val step = PerScreenRotation.step(state, from, screen, target, active?.restore == true, current)
+        if (step.state != state) {
+            swapped = step.state.swapped
+            saveStash(step.state.stash)
+            step.state.baseline?.let { saveBaseline(baseline.put("autoRotate", JSONObject().put("on", it))) }
+        }
+        step.apply?.let { executor.apply("autoRotate", JSONObject().put("on", it)) }
+        return true
+    }
+
+    private fun saveStash(stash: Map<String, Boolean>) {
+        prefs.edit().putString("rotationStash", JSONObject(stash).toString()).apply()
     }
 
     private fun signatureOf(p: Preset?, branch: Int) = p?.let { "${it.id}|${it.restore}|${it.actionsFor(branch)}" } ?: ""
@@ -214,6 +262,8 @@ class AutomationController private constructor(
     }
 
     companion object {
+        private const val SCREEN_SETTLE_MS = 4_000L
+
         private fun parse(json: String) = runCatching { Preset.listFromJson(json) }.getOrDefault(emptyList())
 
         @SuppressLint("StaticFieldLeak")

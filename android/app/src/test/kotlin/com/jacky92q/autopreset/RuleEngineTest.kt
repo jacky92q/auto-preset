@@ -3,6 +3,7 @@ package com.jacky92q.autopreset
 import com.jacky92q.autopreset.engine.CaptureDiff
 import com.jacky92q.autopreset.engine.Conditions
 import com.jacky92q.autopreset.engine.Learning
+import com.jacky92q.autopreset.engine.PerScreenRotation
 import com.jacky92q.autopreset.engine.LightCondition
 import com.jacky92q.autopreset.engine.Preset
 import com.jacky92q.autopreset.engine.RestorePlan
@@ -115,6 +116,26 @@ class RuleEngineTest {
         assertEquals(60, p.actions.getInt("timeoutSec"))
         assertEquals(70, p.actionsFor(0).getInt("mediaVolume"))
         assertTrue(p.learn)
+    }
+
+    @Test
+    fun unfoldingKeepsPresetRotationAndRemembersEachScreen() {
+        // 커버(원래 켜짐)에서 끔 프리셋 적용 중, 펼치니 메인 화면 값(켜짐)으로 바뀜.
+        val folded = PerScreenRotation.State(emptyMap(), baseline = true, swapped = false)
+        val unfold = PerScreenRotation.step(folded, "cover", "main", target = false, restores = true, current = true)
+        assertEquals(false, unfold.apply)
+        assertEquals(mapOf("cover" to true), unfold.state.stash)
+        assertEquals(true, unfold.state.baseline)
+
+        // 프리셋을 벗어난 뒤 접으면 커버에 남은 값을 원래대로.
+        val left = PerScreenRotation.State(mapOf("cover" to true), baseline = null, swapped = false)
+        val fold = PerScreenRotation.step(left, "main", "cover", target = null, restores = false, current = false)
+        assertEquals(true, fold.apply)
+
+        // 화면별 저장이 없는 기기: 값이 그대로면 아무것도 하지 않습니다.
+        val shared = PerScreenRotation.step(folded, "cover", "main", target = false, restores = true, current = false)
+        assertEquals(null, shared.apply)
+        assertEquals(folded, shared.state)
     }
 
     @Test
