@@ -12,8 +12,47 @@ import 'widgets/preset_card.dart';
 import 'widgets/sheets.dart';
 import 'widgets/status_card.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  /// 길게 눌러 고른 프리셋. 비어 있으면 선택 모드가 아닙니다.
+  final Set<String> _selected = {};
+
+  void _select(String id) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (!_selected.remove(id)) _selected.add(id);
+    });
+  }
+
+  Future<void> _deleteSelected() async {
+    final ids = {..._selected};
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('프리셋 ${ids.length}개를 삭제할까요?'),
+        content: const Text('삭제하면 되돌릴 수 없어요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(_selected.clear);
+    await ref.read(presetsProvider.notifier).removeAll(ids);
+  }
 
   void _edit(BuildContext context, {Preset? preset, Preset? draft}) =>
       Navigator.push(
@@ -55,7 +94,7 @@ class HomeScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final presets = ref.watch(presetsProvider);
     final capabilities =
         ref.watch(capabilitiesProvider).value ?? Capabilities.fallback();
@@ -73,13 +112,42 @@ class HomeScreen extends ConsumerWidget {
         .where((p) => p.id == status.activePresetId)
         .firstOrNull;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('AutoPreset')),
-      floatingActionButton: FloatingActionButton(
-        tooltip: '프리셋 추가',
-        onPressed: () => _add(context, ref),
-        child: const Icon(Icons.add),
-      ),
+    // 자동 반영 등으로 없어진 항목은 선택에서 뺍니다.
+    _selected.retainAll(presets.map((p) => p.id).toSet());
+    final selecting = _selected.isNotEmpty;
+
+    final scaffold = Scaffold(
+      appBar: selecting
+          ? AppBar(
+              leading: IconButton(
+                tooltip: '선택 취소',
+                onPressed: () => setState(_selected.clear),
+                icon: const Icon(Icons.close),
+              ),
+              title: Text('${_selected.length}개 선택'),
+              actions: [
+                IconButton(
+                  tooltip: '모두 선택',
+                  onPressed: () => setState(
+                    () => _selected.addAll(presets.map((p) => p.id)),
+                  ),
+                  icon: const Icon(Icons.select_all),
+                ),
+                IconButton(
+                  tooltip: '선택 삭제',
+                  onPressed: _deleteSelected,
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            )
+          : AppBar(title: const Text('AutoPreset')),
+      floatingActionButton: selecting
+          ? null
+          : FloatingActionButton(
+              tooltip: '프리셋 추가',
+              onPressed: () => _add(context, ref),
+              child: const Icon(Icons.add),
+            ),
       body: ReorderableListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
         buildDefaultDragHandles: false,
@@ -183,6 +251,9 @@ class HomeScreen extends ConsumerWidget {
             preset: p,
             index: i,
             active: p.id == active?.id,
+            selected: selecting ? _selected.contains(p.id) : null,
+            onSelect: () => _select(p.id),
+            onLongPress: () => _select(p.id),
             onToggle: (v) =>
                 ref.read(presetsProvider.notifier).toggle(p.id, v),
             onEdit: () => _edit(context, preset: p),
@@ -196,6 +267,14 @@ class HomeScreen extends ConsumerWidget {
           );
         },
       ),
+    );
+    // 선택 모드에서 뒤로 가기는 선택만 해제합니다.
+    return PopScope(
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_selected.clear);
+      },
+      child: scaffold,
     );
   }
 }

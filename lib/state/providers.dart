@@ -91,8 +91,10 @@ class PresetsNotifier extends Notifier<List<Preset>> {
     return _commit(list);
   }
 
-  Future<void> remove(String id) =>
-      _commit(state.where((p) => p.id != id).toList());
+  Future<void> remove(String id) => removeAll({id});
+
+  Future<void> removeAll(Set<String> ids) =>
+      _commit(state.where((p) => !ids.contains(p.id)).toList());
 
   Future<void> toggle(String id, bool enabled) => _commit([
     for (final p in state) p.id == id ? p.copyWith(enabled: enabled) : p,

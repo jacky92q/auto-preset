@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Vibrator
 
@@ -18,6 +19,18 @@ object Capabilities {
 
     private fun has(context: Context, sensor: Int): Boolean =
         context.getSystemService(SensorManager::class.java).getDefaultSensor(sensor) != null
+
+    /** 음량 단계 수와 밝기 최댓값. 키는 액션 이름입니다. */
+    fun maxima(context: Context): Map<String, Int> {
+        val audio = context.getSystemService(AudioManager::class.java)
+        return mapOf(
+            "brightness" to SettingsApplier.maxBrightness(),
+            "mediaVolume" to audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+            "ringVolume" to audio.getStreamMaxVolume(AudioManager.STREAM_RING),
+            "notificationVolume" to audio.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION),
+            "alarmVolume" to audio.getStreamMaxVolume(AudioManager.STREAM_ALARM),
+        )
+    }
 
     fun conditions(context: Context): List<String> = listOfNotNull(
         "light".takeIf { has(context, Sensor.TYPE_LIGHT) },

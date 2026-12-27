@@ -68,7 +68,11 @@ class PlatformBridge(private val activity: Activity, messenger: BinaryMessenger)
             "takeCaptureResult" -> result.success(takeResult())
             "takeLearned" -> result.success(controller.takeLearned())
             "getCapabilities" -> result.success(
-                mapOf("conditions" to Capabilities.conditions(activity), "actions" to Capabilities.actions(activity)),
+                mapOf(
+                    "conditions" to Capabilities.conditions(activity),
+                    "actions" to Capabilities.actions(activity),
+                    "maxima" to Capabilities.maxima(activity),
+                ),
             )
             "testToast" -> {
                 PresetToast(activity.applicationContext).show("토스트가 이렇게 표시돼요", true)

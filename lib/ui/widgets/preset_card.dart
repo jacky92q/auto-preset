@@ -51,6 +51,9 @@ class PresetCard extends StatefulWidget {
     required this.onEdit,
     required this.onTune,
     required this.onCopy,
+    required this.onLongPress,
+    this.selected,
+    this.onSelect,
   });
 
   final Preset preset;
@@ -60,6 +63,11 @@ class PresetCard extends StatefulWidget {
   final VoidCallback onEdit;
   final VoidCallback onTune;
   final VoidCallback onCopy;
+  final VoidCallback onLongPress;
+
+  /// null 이 아니면 선택 모드이며 눌러서 선택/해제합니다.
+  final bool? selected;
+  final VoidCallback? onSelect;
 
   @override
   State<PresetCard> createState() => _PresetCardState();
@@ -72,10 +80,14 @@ class _PresetCardState extends State<PresetCard> {
   Widget build(BuildContext context) {
     final preset = widget.preset;
     final theme = Theme.of(context);
+    final selecting = widget.selected != null;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => setState(() => _expanded = !_expanded),
+        onTap: selecting
+            ? widget.onSelect
+            : () => setState(() => _expanded = !_expanded),
+        onLongPress: selecting ? widget.onSelect : widget.onLongPress,
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 250),
           opacity: preset.enabled ? 1 : 0.45,
@@ -107,23 +119,30 @@ class _PresetCardState extends State<PresetCard> {
                           ],
                         ),
                       ),
-                      Switch(
-                        value: preset.enabled,
-                        onChanged: (v) {
-                          HapticFeedback.selectionClick();
-                          widget.onToggle(v);
-                        },
-                      ),
-                      ReorderableDragStartListener(
-                        index: widget.index,
-                        child: const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Icon(Icons.drag_handle),
+                      if (selecting)
+                        Checkbox(
+                          value: widget.selected,
+                          onChanged: (_) => widget.onSelect?.call(),
+                        )
+                      else ...[
+                        Switch(
+                          value: preset.enabled,
+                          onChanged: (v) {
+                            HapticFeedback.selectionClick();
+                            widget.onToggle(v);
+                          },
                         ),
-                      ),
+                        ReorderableDragStartListener(
+                          index: widget.index,
+                          child: const Padding(
+                            padding: EdgeInsets.all(8),
+                            child: Icon(Icons.drag_handle),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
-                  if (_expanded) ...[
+                  if (_expanded && !selecting) ...[
                     const Divider(height: 24),
                     Text('조건', style: theme.textTheme.labelLarge),
                     for (final e in preset.conditions.entries)

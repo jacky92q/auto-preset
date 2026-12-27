@@ -5,6 +5,7 @@ import '../../models/options.dart';
 import '../../models/preset.dart';
 import '../../platform/auto_preset_platform.dart';
 import '../../state/providers.dart';
+import 'digit_dial.dart';
 
 /// 조건/액션 종류 선택. 선택하지 않고 닫으면 null.
 Future<String?> pickKind(
@@ -85,40 +86,73 @@ Widget _choice<T>(
   ],
 );
 
-Widget _slider(
-  String label,
-  double value,
-  double max,
-  ValueChanged<double> onChanged,
-) => Column(
-  crossAxisAlignment: CrossAxisAlignment.start,
-  children: [
-    Text(label),
-    Slider(value: value.clamp(0, max), max: max, onChanged: onChanged),
-  ],
-);
+/// 퍼센트 값 설정. 음량처럼 단계가 있는 항목은 이 기기의 단계로 고릅니다.
+Widget _levelDial(
+  String kind,
+  int percent,
+  int? deviceMax,
+  ValueChanged<int> onChanged,
+) {
+  if (deviceMax == null || deviceMax <= 0 || !kind.endsWith('Volume')) {
+    return DigitDial(
+      value: percent,
+      max: 100,
+      unit: '%',
+      note: kind == 'brightness' && deviceMax != null
+          ? '이 기기 값 ${(deviceMax * percent / 100).round()} / $deviceMax'
+          : null,
+      onChanged: onChanged,
+    );
+  }
+  final step = (deviceMax * percent / 100).round();
+  return DigitDial(
+    value: step,
+    max: deviceMax,
+    unit: ' / $deviceMax',
+    note: '이 기기에서 ${(step * 100 / deviceMax).round()}%',
+    onChanged: (v) => onChanged((v * 100 / deviceMax).round()),
+  );
+}
 
 Future<Map<String, dynamic>?> editCondition(
   BuildContext context,
   String kind,
-  Map<String, dynamic>? current,
-) {
+  Map<String, dynamic>? current, {
+  double? lux,
+}) {
   switch (kind) {
     case 'light':
       return editValue<Map<String, dynamic>>(
         context,
         title: '조도 조건',
         initial: current ?? {'max': 50},
+        isValid: (v) =>
+            v['min'] == null ||
+            v['max'] == null ||
+            (v['min'] as num) <= (v['max'] as num),
         builder: (v, update) {
-          final min = (v['min'] as num?)?.toDouble();
-          final max = (v['max'] as num?)?.toDouble();
+          final min = (v['min'] as num?)?.round();
+          final max = (v['max'] as num?)?.round();
           final mode = min != null && max != null
               ? 'range'
               : max != null
               ? 'below'
               : 'above';
+          Widget dial(String key, String label) => Column(
+            key: ValueKey('$mode-$key'),
+            children: [
+              Text(label),
+              DigitDial(
+                value: (v[key] as num).round(),
+                max: 9999,
+                unit: ' lux',
+                note: lux == null ? null : '지금 ${lux.round()} lux',
+                onChanged: (x) => update({...v, key: x}),
+              ),
+            ],
+          );
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _choice(
                 {'below': '이하', 'above': '이상', 'range': '범위'},
@@ -131,20 +165,11 @@ Future<Map<String, dynamic>?> editCondition(
               ),
               const SizedBox(height: 12),
               if (mode == 'range') ...[
-                Text('${min!.round()} ~ ${max!.round()} lux'),
-                RangeSlider(
-                  values: RangeValues(min.clamp(0, 2000), max.clamp(0, 2000)),
-                  max: 2000,
-                  onChanged: (r) =>
-                      update({'min': r.start.round(), 'max': r.end.round()}),
-                ),
+                dial('min', '최소'),
+                dial('max', '최대'),
+                if (min! > max!) const Text('최소가 최대보다 커요.'),
               ] else
-                _slider(
-                  '${(max ?? min)!.round()} lux',
-                  (max ?? min)!,
-                  2000,
-                  (x) => update({mode == 'below' ? 'max' : 'min': x.round()}),
-                ),
+                dial(mode == 'below' ? 'max' : 'min', '기준값'),
             ],
           );
         },
@@ -177,11 +202,12 @@ Future<Map<String, dynamic>?> editCondition(
                 ),
               ),
               if (level != null)
-                _slider(
-                  '$level%',
-                  (level as num).toDouble(),
-                  100,
-                  (x) => update(next(mode, x, v['charging'])),
+                DigitDial(
+                  key: ValueKey(mode),
+                  value: (level as num).round(),
+                  max: 100,
+                  unit: '%',
+                  onChanged: (x) => update(next(mode, x, v['charging'])),
                 ),
               const SizedBox(height: 8),
               _choice<String>(
@@ -290,7 +316,12 @@ Future<Map<String, dynamic>?> editCondition(
   }
 }
 
-Future<Object?> editAction(BuildContext context, String kind, Object? current) {
+Future<Object?> editAction(
+  BuildContext context,
+  String kind,
+  Object? current, {
+  int? deviceMax,
+}) {
   Future<bool?> onOff(bool initial) => editValue<bool>(
     context,
     title: actionLabels[kind]!,
@@ -313,13 +344,15 @@ Future<Object?> editAction(BuildContext context, String kind, Object? current) {
               v['auto'] as bool,
               (a) => update({...v, 'auto': a}),
             ),
-            if (v['auto'] == false)
-              _slider(
-                '${v['level']}%',
-                (v['level'] as num).toDouble(),
-                100,
-                (x) => update({...v, 'level': x.round()}),
+            if (v['auto'] == false) ...[
+              const SizedBox(height: 12),
+              _levelDial(
+                kind,
+                (v['level'] as num).round(),
+                deviceMax,
+                (x) => update({...v, 'level': x}),
               ),
+            ],
           ],
         ),
       );
@@ -366,12 +399,7 @@ Future<Object?> editAction(BuildContext context, String kind, Object? current) {
         context,
         title: actionLabels[kind]!,
         initial: current as int? ?? 50,
-        builder: (v, update) => _slider(
-          '$v%',
-          v.toDouble(),
-          100,
-          (x) => update(x.round()),
-        ),
+        builder: (v, update) => _levelDial(kind, v, deviceMax, update),
       );
   }
 }

@@ -6,6 +6,7 @@ import 'package:auto_preset/platform/auto_preset_platform.dart';
 import 'package:auto_preset/state/providers.dart';
 import 'package:auto_preset/ui/recommended.dart';
 import 'package:auto_preset/ui/tuning.dart';
+import 'package:auto_preset/ui/widgets/digit_dial.dart';
 import 'package:auto_preset/ui/widgets/status_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,6 +132,71 @@ void main() {
       jsonDecode(jsonEncode(_preset.toJson())) as Map<String, dynamic>,
     );
     expect(copy.toJson(), _preset.toJson());
+  });
+
+  testWidgets('다이얼은 버튼과 바퀴로 맞추고 최댓값을 넘지 않는다', (tester) async {
+    var value = 95;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DigitDial(value: value, max: 100, onChanged: (v) => value = v),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('up-1')));
+    await tester.pumpAndSettle();
+    expect(value, 96);
+    await tester.tap(find.byKey(const ValueKey('up-10')));
+    await tester.pumpAndSettle();
+    expect(value, 100);
+    await tester.tap(find.byKey(const ValueKey('down-10')));
+    await tester.pumpAndSettle();
+    expect(value, 90);
+
+    // 일의 자리 바퀴를 위로 밀면 다음 숫자가 됩니다.
+    await tester.drag(
+      find.byType(ListWheelScrollView).last,
+      const Offset(0, -40),
+    );
+    await tester.pumpAndSettle();
+    expect(value, greaterThan(90));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('길게 눌러 여러 프리셋을 삭제', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'presets': jsonEncode([
+        _preset.toJson(),
+        {..._preset.toJson(), 'id': '2', 'name': '내 업무'},
+      ]),
+    });
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          preferencesProvider.overrideWithValue(preferences),
+          platformProvider.overrideWithValue(UnsupportedAutoPresetPlatform()),
+        ],
+        child: const AutoPresetApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('내 업무'),
+      200,
+      scrollable: scrollable,
+    );
+    await tester.longPress(find.text('내 업무'));
+    await tester.pumpAndSettle();
+    expect(find.text('1개 선택'), findsOneWidget);
+    await tester.tap(find.byTooltip('모두 선택'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('선택 삭제'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(preferences.getString('presets')!), isEmpty);
   });
 
   testWidgets('저장된 프리셋 표시와 편집 화면 이동', (tester) async {

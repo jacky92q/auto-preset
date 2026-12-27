@@ -56,15 +56,19 @@ class DeviceStatus {
 
 /// 기기에서 지원하는 조건·설정 키. iOS 등은 지원하는 것만 돌려주면 UI 가 맞춰집니다.
 class Capabilities {
-  const Capabilities(this.conditions, this.actions);
+  const Capabilities(this.conditions, this.actions, [this.maxima = const {}]);
 
   /// 조회 전이거나 지원 정보를 알 수 없을 때. 폴드는 확인된 기기에만 보여줍니다.
   Capabilities.fallback()
     : conditions = conditionLabels.keys.where((k) => k != 'fold').toSet(),
-      actions = actionLabels.keys.toSet();
+      actions = actionLabels.keys.toSet(),
+      maxima = const {};
 
   final Set<String> conditions;
   final Set<String> actions;
+
+  /// 이 기기의 음량 단계 수와 밝기 최댓값(액션 키별).
+  final Map<String, int> maxima;
 }
 
 class InstalledApp {
@@ -127,10 +131,13 @@ class AndroidAutoPresetPlatform implements AutoPresetPlatform {
 
   @override
   Future<Capabilities> capabilities() async {
-    final m = await _methods.invokeMapMethod<String, List>('getCapabilities');
+    final m = await _methods.invokeMapMethod<String, dynamic>(
+      'getCapabilities',
+    );
     return Capabilities(
-      m!['conditions']!.cast<String>().toSet(),
-      m['actions']!.cast<String>().toSet(),
+      (m!['conditions'] as List).cast<String>().toSet(),
+      (m['actions'] as List).cast<String>().toSet(),
+      Map<String, int>.from(m['maxima'] as Map),
     );
   }
 

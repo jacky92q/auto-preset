@@ -24,8 +24,9 @@ class ConditionList extends ConsumerWidget {
   Future<void> _edit(
     BuildContext context,
     Set<String> supported,
-    String? kind,
-  ) async {
+    String? kind, {
+    double? lux,
+  }) async {
     final key =
         kind ??
         await pickKind(context, '조건 추가', {
@@ -39,6 +40,7 @@ class ConditionList extends ConsumerWidget {
       context,
       key,
       current == null ? null : Map<String, dynamic>.from(current),
+      lux: lux,
     );
     if (value != null) onChanged({...conditions, key: value});
   }
@@ -46,6 +48,7 @@ class ConditionList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final supported = _capabilities(ref).conditions;
+    final lux = ref.watch(statusProvider).value?.lux;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -55,11 +58,11 @@ class ConditionList extends ConsumerWidget {
               e.key,
               Map<String, dynamic>.from(e.value as Map),
             ),
-            onTap: () => _edit(context, supported, e.key),
+            onTap: () => _edit(context, supported, e.key, lux: lux),
             onRemove: () => onChanged({...conditions}..remove(e.key)),
           ),
         OutlinedButton.icon(
-          onPressed: () => _edit(context, supported, null),
+          onPressed: () => _edit(context, supported, null, lux: lux),
           icon: const Icon(Icons.add),
           label: const Text('조건 추가'),
         ),
@@ -93,7 +96,12 @@ class ActionList extends ConsumerWidget {
               e.key: e.value,
         });
     if (key == null || !context.mounted) return;
-    final value = await editAction(context, key, actions[key]);
+    final value = await editAction(
+      context,
+      key,
+      actions[key],
+      deviceMax: _capabilities(ref).maxima[key],
+    );
     if (value == null || !context.mounted) return;
     onChanged({...actions, key: value});
 
